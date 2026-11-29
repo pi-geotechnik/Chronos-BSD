@@ -626,7 +626,7 @@ else:
             **2. Linear axis sorting ratio ($d_{84} / d_{16}$)**
              
             **3. Volumetric spread ($V_{90} / V_{10}$):**
-)
+            """)
 
         # Hilfsberechnung für Perzentile (10, 16, 30, 60, 84, 90)
         p_sel = [10, 16, 30, 60, 84, 90]
