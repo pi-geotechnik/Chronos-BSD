@@ -65,7 +65,7 @@ LOGO_PATH = "pi-geotechnik-1-RGB-192-30-65.png"
 
 # Example file URLs on GitHub
 EXAMPLE_FILES = {
-    "Limestone": "https://github.com/pi-geotechnik/BSD/raw/main/blocklist_dachstein_kalk_m3.txt",
+    "Limestone": "https://github.com/pi-geotechnik/BSD/raw/main/blocklist_limestone_m3.txt",
     "Paragneiss": "https://github.com/pi-geotechnik/BSD/raw/main/blocklist_langau_paragneis_m3.txt",
     "Rauwacke": "https://github.com/pi-geotechnik/BSD/raw/main/blocklist_mils_rauwacke_m3.txt",
     "Orthogneiss": "https://github.com/pi-geotechnik/BSD/raw/main/blocklist_rossatz_orthogneis_m3.txt",
