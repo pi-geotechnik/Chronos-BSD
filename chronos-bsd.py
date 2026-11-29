@@ -486,20 +486,15 @@ else:
         # --- Goodness-of-Fit (Kolmogorov-Smirnov Test and Information Criteria) ---
         st.subheader("📈 Goodness-of-Fit")
 
-        # Aufklappbare Infobox
-        with st.expander("ℹ️ View parameter definitions, mathematical derivation & references", expanded=False):
-            st.markdown(r"""
-            **1. Rock mass heterogeneity ($C_u$ & $C_c$):**
-            These parameters adapt the classical soil mechanics grading coefficients to the block size distribution (BSD) to characterize rock mass heterogeneity:
-            * **$C_u$ (Coefficient of uniformity, $d_{60}/d_{10}$):** measures the slope of the block distribution (a lower value indicates a more uniform (homogeneous) block size).
-            * **$C_c$ (Coefficient of curvature, $d_{30}^2 / [d_{10} \cdot d_{60}]$):** evaluates the smoothness of the block distribution.
-
-            > ⚠️ **Note on number- vs. volume-based percentiles:**
-            > grading coefficients ($C_u$ and $C_c$) are derived from mass- or volume-weighted distributions ($Q_3$). In this tool, all parameters—including $C_u$ and $C_c$—are strictly calculated using **number-based percentiles ($Q_0$)**.
-
-            **2. Linear axis sorting ratio ($d_{84} / d_{16}$)**
-
-            **3. Volumetric spread ($V_{90} / V_{10}$):**
+        # Aufklappbare Info zur Interpretation des KS-Tests
+        with st.expander("ℹ️ How to interpret the KS and Information Criteria parameters", expanded=False):
+            st.markdown("""
+            * **$D$-Statistic ($D$):** Measures the maximum vertical distance between the empirical and theoretical CDFs. Lower values indicate a closer fit across the entire dataset.
+            * **Asymptotic $p$-Value:** If $p > 0.05$, the null hypothesis (that the sample follows the distribution) **cannot be rejected** at the 95% confidence level.
+              * *Note on Statistical Validity:* Because distribution parameters are estimated directly from the sample via MLE, these asymptotic p-values are conservatively biased (inflated) and should primarily be used as a comparative relative metric (Lilliefors, 1967).
+            * **AIC & BIC (Akaike & Bayesian Information Criteria):** Evaluate the quality of each fit by balancing goodness-of-fit against model complexity (the number of fitted parameters, $k$).
+              * **Lower (or more negative) values are superior.**
+              * BIC imposes a stronger penalty on parameter redundancy than AIC, making it highly valuable for preventing "overfitting" in smaller samples (e.g., $n < 50$).
             """)
             
         # KS-Test für jedes angepasste Modell gegen die gemessenen Achsen (m_achsen)
@@ -611,22 +606,6 @@ else:
 
         # --- Sorting parameters ---        
         st.subheader("📈 Sorting & Dispersion Parameters")
-
-        # Aufklappbare Infobox
-        with st.expander("ℹ️ View parameter definitions, mathematical derivation & references", expanded=False):
-            st.markdown(r"""
-            **1. Rock mass heterogeneity ($C_u$ & $C_c$):**
-            These parameters adapt the classical soil mechanics grading coefficients to the block size distribution (BSD) to characterize rock mass heterogeneity:
-            * **$C_u$ (Coefficient of uniformity, $d_{60}/d_{10}$):** measures the slope of the block distribution (a lower value indicates a more uniform (homogeneous) block size).
-            * **$C_c$ (Coefficient of curvature, $d_{30}^2 / [d_{10} \cdot d_{60}]$):** evaluates the smoothness of the block distribution.
-
-            > ⚠️ **Note on number- vs. volume-based percentiles:**
-            > grading coefficients ($C_u$ and $C_c$) are derived from mass- or volume-weighted distributions ($Q_3$). In this tool, all parameters—including $C_u$ and $C_c$—are strictly calculated using **number-based percentiles ($Q_0$)**.
-
-            **2. Linear axis sorting ratio ($d_{84} / d_{16}$)**
-             
-            **3. Volumetric spread ($V_{90} / V_{10}$):**
-            """)
 
         # Hilfsberechnung für Perzentile (10, 16, 30, 60, 84, 90)
         p_sel = [10, 16, 30, 60, 84, 90]
