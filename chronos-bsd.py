@@ -773,14 +773,14 @@ else:
             'lognorm': (stats.lognorm, ['s4', 'loc4', 'scale4'])
         }
 
-        # Calculate Poisson confidence limits for Option 1
+        # Calculate Poisson confidence limits (Option 1 only)
         alpha_sig = 0.05
-        # Gesamtbeobachtungszeit dt_obs = k * T_ref
-        dt_obs = k_observed * anchor_return_period
-        rate_low = stats.chi2.ppf(alpha_sig / 2, 2 * k_observed) / (2 * dt_obs)
-        rate_high = stats.chi2.ppf(1 - alpha_sig / 2, 2 * (k_observed + 1)) / (2 * dt_obs)
-        T_ref_low = 1.0 / rate_high
-        T_ref_high = 1.0 / rate_low
+        rate_low = rate_high = T_ref_low = T_ref_high = None
+        if calibration_method.startswith("Option 1"):
+            dt_obs = k_observed * anchor_return_period          # total observation time
+            rate_low = stats.chi2.ppf(alpha_sig / 2, 2 * k_observed) / (2 * dt_obs)
+            rate_high = stats.chi2.ppf(1 - alpha_sig / 2, 2 * (k_observed + 1)) / (2 * dt_obs)
+            T_ref_low, T_ref_high = 1.0 / rate_high, 1.0 / rate_low
 
         for dist_name, (dist_func, param_keys) in distributions_dict.items():
             if all(k in st.session_state for k in param_keys):
