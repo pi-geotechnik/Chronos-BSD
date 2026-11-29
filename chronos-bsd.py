@@ -736,7 +736,7 @@ else:
                     f"but assumes it is statistically backed by **{k_observed}** observed event(s). "
                     f"This corresponds to an effective normalized observation period of **{k_observed * anchor_return_period:.1f} years**."
                 )
-                st.caption(r"The baseline rate bounds are $\lambda_{low} = 1/T_{high}$ and $\lambda_{high} = 1/T_{low}$.")
+                st.caption("The baseline rate bounds are $\lambda_{low} = 1/T_{high}$ and $\lambda_{high} = 1/T_{low}$.")
 
             with col_exp_right:
                 st.markdown(f"**Confidence intervals for $T_{{ref}}$**")
@@ -1031,8 +1031,8 @@ else:
                     # Format Plot (Log-Log Scale)
                     ax_fm.set_xscale("log")
                     ax_fm.set_yscale("log")
-                    ax_fm.set_xlabel(r"Volume $V$ [$\mathrm{m}^3$]", fontsize=9)
-                    ax_fm.set_ylabel(r"Rate $\lambda(V)$ [$\mathrm{a}^{-1}$]", fontsize=9)
+                    ax_fm.set_xlabel("Volume $V$ [$\mathrm{m}^3$]", fontsize=9)
+                    ax_fm.set_ylabel("Rate $\lambda(V)$ [$\mathrm{a}^{-1}$]", fontsize=9)
                     ax_fm.grid(True, which="both", ls="--", alpha=0.4, color="#cccccc")
                     ax_fm.tick_params(axis='both', which='major', labelsize=8)
                     
