@@ -607,7 +607,7 @@ else:
         # --- Sorting parameters ---        
         st.subheader("📈 Sorting & Dispersion Parameters")
 
-        # Aufklappbare Infobox mit präzisen Quellen (Wannenmacher & Folk-Ward)
+        # Aufklappbare Infobox
         with st.expander("ℹ️ View parameter definitions, mathematical derivation & references", expanded=False):
             st.markdown(r"""
             **1. Rock mass heterogeneity ($C_u$ & $C_c$):**
@@ -618,22 +618,10 @@ else:
             > ⚠️ **Note on number- vs. volume-based percentiles:**
             > grading coefficients ($C_u$ and $C_c$) are derived from mass- or volume-weighted distributions ($Q_3$). In this tool, all parameters—including $C_u$ and $C_c$—are strictly calculated using **number-based percentiles ($Q_0$)**.
 
-            **2. Linear axis sorting ratio ($d_{84} / d_{16}$):**
-            * Adapted linear classification thresholds from Folk and Ward, 1957:
-              * $d_{84} / d_{16} < 2.0$ (corresponds to $\sigma_\phi < 0.50$): **well sorted** → narrow block size range.
-              * $2.0 \le d_{84} / d_{16} \le 4.0$ (corresponds to $0.50 \le \sigma_\phi \le 1.00$): **moderately sorted** → standard range for mixed natural talus deposits.
-              * $d_{84} / d_{16} > 4.0$ (corresponds to $\sigma_\phi > 1.00$): **poorly sorted / unsorted** → wide, highly variable block size distribution.
-
+            **2. Linear axis sorting ratio ($d_{84} / d_{16}$)**
+             
             **3. Volumetric spread ($V_{90} / V_{10}$):**
-            * A purely descriptive, scale-independent ratio indicating the volume span between the fine tail ($V_{10}$) and large blocks ($V_{90}$).
-            * Comparing these numerical ratios between the sample and the fitted distributions highlights how tail extrapolation mathematically affects extreme block volumes.
-
-            ---
-
-            **📚 Scientific References:**
-            * **Folk, R. L., & Ward, W. C. (1957).** *Brazos River bar: a study in the significance of grain size parameters.* Journal of Sedimentary Research, 27(1), 3–26.
-            * **Wannenmacher, H. (2023).** *The Influence of Rock and Rock Mass Properties towards Prediction of TBM Penetration Rates.* Doctoral Dissertation, RWTH Aachen University (Introduction of $C_u$ and $C_c$ for rock mass heterogeneity, p. 37-38).
-            """)
+)
 
         # Hilfsberechnung für Perzentile (10, 16, 30, 60, 84, 90)
         p_sel = [10, 16, 30, 60, 84, 90]
@@ -748,7 +736,7 @@ else:
                     f"but assumes it is statistically backed by **{k_observed}** observed event(s). "
                     f"This corresponds to an effective normalized observation period of **{k_observed * anchor_return_period:.1f} years**."
                 )
-                st.caption("The baseline rate bounds are $\lambda_{low} = 1/T_{high}$ and $\lambda_{high} = 1/T_{low}$.")
+                st.caption(r"The baseline rate bounds are $\lambda_{low} = 1/T_{high}$ and $\lambda_{high} = 1/T_{low}$.")
 
             with col_exp_right:
                 st.markdown(f"**Confidence intervals for $T_{{ref}}$**")
@@ -1043,8 +1031,8 @@ else:
                     # Format Plot (Log-Log Scale)
                     ax_fm.set_xscale("log")
                     ax_fm.set_yscale("log")
-                    ax_fm.set_xlabel("Volume $V$ [$\mathrm{m}^3$]", fontsize=9)
-                    ax_fm.set_ylabel("Rate $\lambda(V)$ [$\mathrm{a}^{-1}$]", fontsize=9)
+                    ax_fm.set_xlabel(r"Volume $V$ [$\mathrm{m}^3$]", fontsize=9)
+                    ax_fm.set_ylabel(r"Rate $\lambda(V)$ [$\mathrm{a}^{-1}$]", fontsize=9)
                     ax_fm.grid(True, which="both", ls="--", alpha=0.4, color="#cccccc")
                     ax_fm.tick_params(axis='both', which='major', labelsize=8)
                     
