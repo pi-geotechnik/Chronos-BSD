@@ -4,7 +4,7 @@
 # by Mariella Illeditsch
 # --------------------------------------------------------------
 #
-# Code and App Version 2.6.1 (see __version__ below)
+# Code and App Version 3.0 (see __version__ below)
 # (c) Mariella Illeditsch, 2026
 # mariella.illeditsch@pi-geo.at
 # Version 1.0 Mar 2025
@@ -17,12 +17,12 @@
 # Version 2.5 Nov 2026: determining best-fit, adding figure with confidence band
 # Version 2.6 Nov 2026: review fixes - AIC/BIC count only free parameters, local seeded RNG
 #                       for sampling, input validation, cached fits, unit tests (tests/)
-# Version 2.7 Nov 2026: faster reruns (Step 3/4 as fragments, cached figures), loc = 0.95*min(a)
+# Version 3.0 Nov 2026: faster reruns (Step 3/4 as fragments, cached figures), loc = 0.95*min(a)
 #                       counted as estimated parameter, F-M plot for both options with all models
 # 
 # --------------------------------------------------------------
 
-__version__ = "2.7"
+__version__ = "3.0"
 
 import streamlit as st
 import matplotlib.pyplot as plt
