@@ -69,12 +69,13 @@ LOGO_PATH = "pi-geotechnik-1-RGB-192-30-65.png"
 
 # Example file URLs on GitHub
 EXAMPLE_FILES = {
-    "Limestone": "https://github.com/pi-geotechnik/Chronos-BSD/raw/main/blocklist_limestone_m3.txt",
-    "Paragneiss": "https://github.com/pi-geotechnik/Chronos-BSD/raw/main/blocklist_langau_paragneis_m3.txt",
-    "Rauwacke": "https://github.com/pi-geotechnik/Chronos-BSD/raw/main/blocklist_mils_rauwacke_m3.txt",
-    "Orthogneiss": "https://github.com/pi-geotechnik/Chronos-BSD/raw/main/blocklist_rossatz_orthogneis_m3.txt",
-    "Slate": "https://github.com/pi-geotechnik/Chronos-BSD/raw/main/blocklist_vals_schiefer_m3.txt",
-    "Meta-Sandstone": "https://github.com/pi-geotechnik/Chronos-BSD/raw/main/blocklist_patergassen_metasandstone_m3.txt"
+    "Limestone_632": "https://github.com/pi-geotechnik/Chronos-BSD/raw/main/blocklist_limestone_m3.txt",
+    "Dolomite_492": "https://github.com/pi-geotechnik/Chronos-BSD/raw/main/blocklist_obersee_barriers_1988-2017_491_m3.txt",
+    "Paragneiss_79": "https://github.com/pi-geotechnik/Chronos-BSD/raw/main/blocklist_langau_paragneis_m3.txt",
+    "Rauwacke_256": "https://github.com/pi-geotechnik/Chronos-BSD/raw/main/blocklist_mils_rauwacke_m3.txt",
+    "Orthogneiss_200": "https://github.com/pi-geotechnik/Chronos-BSD/raw/main/blocklist_rossatz_orthogneis_m3.txt",
+    "Slate_326": "https://github.com/pi-geotechnik/Chronos-BSD/raw/main/blocklist_vals_schiefer_m3.txt",
+    "Meta-Sandstone_32": "https://github.com/pi-geotechnik/Chronos-BSD/raw/main/blocklist_patergassen_metasandstone_m3.txt"
 }
 
 # matplotlib is not thread-safe; Streamlit runs overlapping script reruns in separate threads.
