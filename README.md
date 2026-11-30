@@ -7,9 +7,9 @@ samples, calibrates them to return periods with a marked Poisson point process, 
 volume-bounded synthetic block lists for trajectory simulators (RAMMS::Rockfall, Rockyfor3D, THROW).
 
 * Web app: https://chronos-bsd.streamlit.app/
-* Paper: Illeditsch, M. (submitted). Chronos-BSD: an open-source tool for return period calibration of
+* Paper: Illeditsch, M. (submitted soon). Chronos-BSD: an open-source tool for return period calibration of
   rockfall block size distributions. *Environmental Modelling & Software*.
-* Archive: Zenodo, DOI 10.5281/zenodo.XXXXXXX
+* Archive: Zenodo, DOI 10.5281/zenodo.24693822
 
 ## Run locally
 
@@ -34,8 +34,8 @@ Tested with Python 3.13 and Streamlit 1.67.
 
 | File | Site / lithology | n | Use in paper | Source |
 |---|---|---|---|---|
-| `blocklist_patergassen_metasandstone_m3.txt` | Patergassen, meta-sandstone (talus) | 32 | Case study 1 | WLV (J. T. Sausgruber) |
-| `blocklist_obersee_barriers_1988-2017_491_m3.txt` | Obersee, dolomitized Dachstein limestone (barriers, 279 m, 1988–2017) | 491 | Case study 2 | ÖBB-Infrastruktur AG (H.-J. Laimer) |
+| `blocklist_patergassen_metasandstone_RBSD_32_m3.txt` | Patergassen, meta-sandstone (talus) | 32 | Case study 1 | WLV (J. T. Sausgruber) |
+| `blocklist_obersee_dolomite_barriers_1988-2017_491_m3.txt` | Obersee, dolomitized Dachstein limestone (barriers, 279 m, 1988–2017) | 491 | Case study 2 | ÖBB-Infrastruktur AG (H.-J. Laimer) |
 | further `blocklist_*.txt` | auxiliary samples | | fitting demo only | [source to be added] |
 
 ## Licence
