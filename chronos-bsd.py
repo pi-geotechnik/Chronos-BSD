@@ -4,7 +4,7 @@
 # by Mariella Illeditsch
 # --------------------------------------------------------------
 #
-# Code and App Version 2.6.0 (see __version__ below)
+# Code and App Version 2.6.1 (see __version__ below)
 # (c) Mariella Illeditsch, 2026
 # mariella.illeditsch@pi-geo.at
 # Version 1.0 Mar 2025
@@ -15,12 +15,14 @@
 # Version 2.3 Nov 2026: adding KS-Test, sorting parameters and more sample files
 # Version 2.4 Nov 2026: adding Poisson-Gamma confindence interval (after Garwood, 1936), removing expon model
 # Version 2.5 Nov 2026: determining best-fit, adding figure with confidence band
-# Version 2.6.0 Nov 2026: review fixes - AIC/BIC count only free parameters, local seeded RNG
-#                         for sampling, input validation, cached fits, unit tests (tests/)
+# Version 2.6 Nov 2026: review fixes - AIC/BIC count only free parameters, local seeded RNG
+#                       for sampling, input validation, cached fits, unit tests (tests/)
+# Version 2.7 Nov 2026: faster reruns (Step 3/4 as fragments, cached figures), loc = 0.95*min(a)
+#                       counted as estimated parameter, F-M plot for both options with all models
 # 
 # --------------------------------------------------------------
 
-__version__ = "2.6.0"
+__version__ = "2.7"
 
 import streamlit as st
 import matplotlib.pyplot as plt
@@ -28,6 +30,7 @@ import numpy as np
 import pandas as pd
 import requests
 import base64
+import io
 import threading
 from scipy import stats
 
@@ -69,13 +72,8 @@ LOGO_PATH = "pi-geotechnik-1-RGB-192-30-65.png"
 
 # Example file URLs on GitHub
 EXAMPLE_FILES = {
-    "Limestone_632": "https://github.com/pi-geotechnik/Chronos-BSD/raw/main/blocklist_limestone_m3.txt",
-    "Dolomite_492": "https://github.com/pi-geotechnik/Chronos-BSD/raw/main/blocklist_obersee_barriers_1988-2017_491_m3.txt",
-    "Paragneiss_79": "https://github.com/pi-geotechnik/Chronos-BSD/raw/main/blocklist_langau_paragneis_m3.txt",
-    "Rauwacke_256": "https://github.com/pi-geotechnik/Chronos-BSD/raw/main/blocklist_mils_rauwacke_m3.txt",
-    "Orthogneiss_200": "https://github.com/pi-geotechnik/Chronos-BSD/raw/main/blocklist_rossatz_orthogneis_m3.txt",
-    "Slate_326": "https://github.com/pi-geotechnik/Chronos-BSD/raw/main/blocklist_vals_schiefer_m3.txt",
-    "Meta-Sandstone_32": "https://github.com/pi-geotechnik/Chronos-BSD/raw/main/blocklist_patergassen_metasandstone_m3.txt"
+    "Dachstein Dolomite": "https://github.com/pi-geotechnik/Chronos-BSD/raw/main/blocklist_obersee_dolomite_barriers_1988-2017_491_m3.txt",
+    "Patergassen Meta-Sandstone": "https://github.com/pi-geotechnik/Chronos-BSD/raw/main/blocklist_patergassen_metasandstone_RBSD_32_m3.txt"
 }
 
 # matplotlib is not thread-safe; Streamlit runs overlapping script reruns in separate threads.
@@ -124,6 +122,25 @@ def calculate_and_visualize_percentiles(m_axes):
     plt.tight_layout()
     return fig
     
+def _fig_to_png(fig, dpi=110):
+    """Render a matplotlib figure to PNG bytes and close it."""
+    buf = io.BytesIO()
+    fig.savefig(buf, format='png', dpi=dpi, bbox_inches='tight')
+    plt.close(fig)
+    return buf.getvalue()
+
+@st.cache_data(show_spinner=False)
+def exploratory_png(m_axes: tuple) -> bytes:
+    """Cached Step-1 figure (only re-rendered when the data change)."""
+    with MPL_LOCK:
+        return _fig_to_png(calculate_and_visualize_percentiles(list(m_axes)))
+
+@st.cache_data(show_spinner=False)
+def fits_png(m_axes: tuple) -> bytes:
+    """Cached Step-2 figure (only re-rendered when the data change)."""
+    with MPL_LOCK:
+        return _fig_to_png(fit_distributions_and_visualize(list(m_axes), core.fit_all(m_axes)))
+
 # Display settings and session-state parameter keys of the candidate models
 # (order = fitting/plotting order of core.MODELS)
 MODEL_SPECS = {
@@ -434,10 +451,7 @@ else:
                 st.text_area("File content:", st.session_state.uploaded_file_content, height=150, disabled=True)
 
     st.subheader("Empirical Block Size Distribution (Histogram & Cumulative Frequency)")
-    with MPL_LOCK:
-        fig1 = calculate_and_visualize_percentiles(st.session_state.m_axes)
-        st.pyplot(fig1)
-        plt.close(fig1)
+    st.image(exploratory_png(tuple(st.session_state.m_axes)), width="stretch")
 
     # =========================================================================
     # STEP 2: THEORETICAL DISTRIBUTION FITTING & GOODNESS-OF-FIT
@@ -457,10 +471,7 @@ else:
             continue
         for key, value in zip(MODEL_SPECS[model_name]['keys'], fit['params']):
             st.session_state[key] = value
-    with MPL_LOCK:
-        fig2 = fit_distributions_and_visualize(st.session_state.m_axes, fits)
-        st.pyplot(fig2)
-        plt.close(fig2)
+    st.image(fits_png(tuple(st.session_state.m_axes)), width="stretch")
 
     st.subheader("Tabular Comparison of Percentiles")
     
@@ -492,7 +503,7 @@ else:
                     f"s={st.session_state.s4:.6f}, scale={st.session_state.scale4:.6f}, loc={st.session_state.loc4:.6f}"
                 ]
             })
-            st.dataframe(df_params.style.hide(axis="index"), use_container_width=True)
+            st.dataframe(df_params.style.hide(axis="index"), width="stretch")
             
         # --- Goodness-of-Fit (Kolmogorov-Smirnov Test and Information Criteria) ---
         st.subheader("📈 Goodness-of-Fit")
@@ -644,593 +655,635 @@ else:
     else:
         st.info("Fitting parameters not yet available. Results will be shown after data processing.")
         
-    # =========================================================================
-    # STEP 3: TEMPORAL RETURN PERIOD ANALYSIS & UNCERTAINTY
-    # =========================================================================
-    st.divider()
-    st.header("Step 3: Temporal Return Period Analysis & Uncertainty Calibration")
-    st.markdown(
-        "Grounding the geometric block population into a marked Poisson point process via an empirical anchor event "
-        r"(Option 1) or an annualized baseline frequency $\lambda_0$ (Option 2). For anchor-calibrated models (Option 1), "
-        "closed-form Poisson-Gamma (Garwood) confidence intervals are evaluated to quantify the statistical uncertainty of $T_{ref}$."
-    )
-    # 1. Set up a secure backup
-    if 'saved_cal_method' not in st.session_state:
-        st.session_state.saved_cal_method = "Option 1"
+    @st.fragment
+    def step3_return_periods():
+        """Step 3 runs as a fragment: changing anchor, k or λ₀ reruns only this section."""
+        # =========================================================================
+        # STEP 3: TEMPORAL RETURN PERIOD ANALYSIS & UNCERTAINTY
+        # =========================================================================
+        st.divider()
+        st.header("Step 3: Temporal Return Period Analysis & Uncertainty Calibration")
+        st.markdown(
+            "Grounding the geometric block population into a marked Poisson point process via an empirical anchor event "
+            r"(Option 1) or an annualized baseline frequency $\lambda_0$ (Option 2). For anchor-calibrated models (Option 1), "
+            "closed-form Poisson-Gamma (Garwood) confidence intervals are evaluated to quantify the statistical uncertainty of $T_{ref}$."
+        )
+        # 1. Set up a secure backup
+        if 'saved_cal_method' not in st.session_state:
+            st.session_state.saved_cal_method = "Option 1"
         
-    # 2. Determining the correct index from the backup
-    default_index = 0 if st.session_state.saved_cal_method.startswith("Option 1") else 1
+        # 2. Determining the correct index from the backup
+        default_index = 0 if st.session_state.saved_cal_method.startswith("Option 1") else 1
 
-    # 3. The radio button now uses this saved index and the new callback
-    calibration_method = st.radio(
-        "Choose Calibration Method:",
-        ("Option 1: Anchor Event (estimated block volume & return period)", "Option 2: Event frequency (estimated total rockfalls per year λ₀)"),
-        index=default_index,
-        on_change=handle_cal_method_change,
-        key="calibration_method_selector"
-    )
-
-    if calibration_method.startswith("Option 1"):
-        st.info("Enter the size and return period of an estimated event (e.g., the largest observed block in a given timeframe). The app will calculate the total event frequency (λ₀) and the block sizes for several return periods.")
-        col_anchor1, col_anchor2 = st.columns(2)
-        anchor_block_volume = col_anchor1.number_input(
-            "Block volume of the anchor event [m³]",
-            min_value=0.001, value=0.5, step=0.1, format="%.3f",
-            on_change=clear_annual_results_table
-        )
-        anchor_return_period = col_anchor2.number_input(
-            "Return period of the anchor event [years]",
-            min_value=0.1, value=30.0, step=1.0, format="%.1f",
-            on_change=clear_annual_results_table
-        )
-        anchor_block_axis = anchor_block_volume ** (1/3)
-
-        # Plausibility notes only (no effect on the calculation)
-        v_sample_max = max(st.session_state.volumes_m3)
-        if anchor_block_volume > v_sample_max:
-            st.info(f"ℹ️ The anchor volume ({anchor_block_volume:g} m³) exceeds the largest sampled block "
-                    f"({v_sample_max:g} m³). The calibration extrapolates the fitted tail beyond the data.")
-        below_support = [
-            f"{name} (loc³ = {st.session_state[loc_key]**3:.4g} m³)"
-            for name, loc_key in [("genexpon", "loc1"), ("weibull_min", "loc2"), ("lognorm", "loc4")]
-            if loc_key in st.session_state and anchor_block_axis <= st.session_state[loc_key]
-        ]
-        if below_support:
-            st.info("ℹ️ The anchor volume lies below the lower support bound of: " + ", ".join(below_support)
-                    + ". For these models every block exceeds the anchor, so λ₀ equals the anchor rate 1/T.")
-
-        # --- Poisson-Gamma (Garwood) Uncertainty of the Anchor Event ---
-        with st.expander("📈 Poisson-Gamma (Garwood) uncertainty of the anchor event"):
-            # Create two columns: left for inputs/info, right for the clean table
-            col_exp_left, col_exp_right = st.columns([2, 3])
-
-            with col_exp_left:
-                st.markdown("**Anchor observations**")
-                k_observed = st.number_input(
-                    "Number of observed events (k):",
-                    min_value=1, value=1, step=1,
-                    help="How many blocks of at least this size (or larger) were observed in the timeframe?",
-                    on_change=clear_annual_results_table
-                )
-                st.markdown(
-                    f"This analysis keeps the mean anchor at **{anchor_return_period:.1f} years**, "
-                    f"but assumes it is statistically backed by **{k_observed}** observed event(s). "
-                    f"This corresponds to an effective normalized observation period of **{k_observed * anchor_return_period:.1f} years**."
-                )
-                st.caption(r"The baseline rate bounds are $\lambda_{low} = 1/T_{high}$ and $\lambda_{high} = 1/T_{low}$.")
-
-            with col_exp_right:
-                st.markdown(r"**Confidence intervals for $T_{ref}$**")
-
-                t_ref = anchor_return_period
-                confidence_levels = [0.75, 0.80, 0.85, 0.90, 0.95]
-                interval_data = []
-
-                for conf in confidence_levels:
-                    rate_lo, rate_hi = core.garwood_rates(k_observed, t_ref, conf)
-                    t_low = 1.0 / rate_hi
-                    t_high = 1.0 / rate_lo if rate_lo > 0 else float('inf')
-
-                    interval_data.append({
-                        "Confidence level": f"{conf*100:.0f}%",
-                        "T_low [years]": f"{t_low:.1f}",
-                        "T_high [years]": f"{t_high:.1f}"
-                    })
-
-                df_intervals = pd.DataFrame(interval_data)
-
-                # Displaying a neat, narrow table on the right side
-                st.dataframe(
-                    df_intervals.style.hide(axis="index"),
-                    use_container_width=True
-                )
-
-    else:
-        st.info("Estimate how many blocks (of size >= Vmin in the sample!) fall per year on average. The app will calculate the block sizes for several return periods.")
-        user_lambda_0 = st.number_input(
-            "Estimated Total Rockfalls per Year (λ₀) [events/year]:", 
-            min_value=0.001, value=1.0, step=0.1, format="%.3f",
-            on_change=clear_annual_results_table
+        # 3. The radio button now uses this saved index and the new callback
+        calibration_method = st.radio(
+            "Choose Calibration Method:",
+            ("Option 1: Anchor Event (estimated block volume & return period)", "Option 2: Event frequency (estimated total rockfalls per year λ₀)"),
+            index=default_index,
+            on_change=handle_cal_method_change,
+            key="calibration_method_selector"
         )
 
-    if st.button("Calculate Return Periods"):
-        results_data = []
-        ci_data = []
-        target_periods = [1, 5, 10, 25, 30, 50, 75, 100, 125, 150, 300, 500, 1000]
-
-        def error_row(dist_name):
-            """Result row with every column set to 'Error' (keeps the table rectangular)."""
-            row = {"Distribution": dist_name, "λ₀ [events/year]": "Error"}
-            row.update({f"{T}-year [m³]": "Error" for T in target_periods})
-            return row
-
-        distributions_dict = {name: (MODEL_SPECS[name]['dist'], MODEL_SPECS[name]['keys'])
-                              for name in ('genexpon', 'weibull_min', 'lognorm')}
-
-        # Poisson (Garwood) 95% confidence limits of the anchor rate (Option 1 only)
-        rate_low = rate_high = None
         if calibration_method.startswith("Option 1"):
-            rate_low, rate_high = core.garwood_rates(k_observed, anchor_return_period, 0.95)
+            st.info("Enter the size and return period of an estimated event (e.g., the largest observed block in a given timeframe). The app will calculate the total event frequency (λ₀) and the block sizes for several return periods.")
+            col_anchor1, col_anchor2 = st.columns(2)
+            anchor_block_volume = col_anchor1.number_input(
+                "Block volume of the anchor event [m³]",
+                min_value=0.001, value=0.5, step=0.1, format="%.3f",
+                on_change=clear_annual_results_table
+            )
+            anchor_return_period = col_anchor2.number_input(
+                "Return period of the anchor event [years]",
+                min_value=0.1, value=30.0, step=1.0, format="%.1f",
+                on_change=clear_annual_results_table
+            )
+            anchor_block_axis = anchor_block_volume ** (1/3)
 
-        def fmt_volume(v, decimals):
-            return "n/a" if v is None else f"{v:.{decimals}f}"
+            # Plausibility notes only (no effect on the calculation)
+            v_sample_max = max(st.session_state.volumes_m3)
+            if anchor_block_volume > v_sample_max:
+                st.info(f"ℹ️ The anchor volume ({anchor_block_volume:g} m³) exceeds the largest sampled block "
+                        f"({v_sample_max:g} m³). The calibration extrapolates the fitted tail beyond the data.")
+            below_support = [
+                f"{name} (loc³ = {st.session_state[loc_key]**3:.4g} m³)"
+                for name, loc_key in [("genexpon", "loc1"), ("weibull_min", "loc2"), ("lognorm", "loc4")]
+                if loc_key in st.session_state and anchor_block_axis <= st.session_state[loc_key]
+            ]
+            if below_support:
+                st.info("ℹ️ The anchor volume lies below the lower support bound of: " + ", ".join(below_support)
+                        + ". For these models every block exceeds the anchor, so λ₀ equals the anchor rate 1/T.")
 
-        for dist_name, (dist_func, param_keys) in distributions_dict.items():
-            if all(k in st.session_state for k in param_keys):
-                params = tuple(st.session_state[k] for k in param_keys)
+            # --- Poisson-Gamma (Garwood) Uncertainty of the Anchor Event ---
+            with st.expander("📈 Poisson-Gamma (Garwood) uncertainty of the anchor event"):
+                # Create two columns: left for inputs/info, right for the clean table
+                col_exp_left, col_exp_right = st.columns([2, 3])
 
-                try:
-                    # Distinguishing where lambda_0 comes from
-                    if calibration_method.startswith("Option 1"):
-                        exceedance_prob_anchor = core.anchor_exceedance(dist_func, params, anchor_block_volume)
-                        if exceedance_prob_anchor <= core.MIN_EXCEEDANCE:
-                            results_data.append(error_row(dist_name))
-                            continue
+                with col_exp_left:
+                    st.markdown("**Anchor observations**")
+                    k_observed = st.number_input(
+                        "Number of observed events (k):",
+                        min_value=1, value=1, step=1,
+                        help="How many blocks of at least this size (or larger) were observed in the timeframe?",
+                        on_change=clear_annual_results_table
+                    )
+                    st.markdown(
+                        f"This analysis keeps the mean anchor at **{anchor_return_period:.1f} years**, "
+                        f"but assumes it is statistically backed by **{k_observed}** observed event(s). "
+                        f"This corresponds to an effective normalized observation period of **{k_observed * anchor_return_period:.1f} years**."
+                    )
+                    st.caption(r"The baseline rate bounds are $\lambda_{low} = 1/T_{high}$ and $\lambda_{high} = 1/T_{low}$.")
 
-                        lambda_0 = core.calibrate_lambda0(dist_func, params, anchor_block_volume, anchor_return_period)
+                with col_exp_right:
+                    st.markdown(r"**Confidence intervals for $T_{ref}$**")
 
-                        # --- V150 point estimate and confidence limits ---
-                        lambda_0_low = rate_low / exceedance_prob_anchor
-                        lambda_0_high = rate_high / exceedance_prob_anchor
-                        v150_point = core.design_volume(dist_func, params, lambda_0, 150)
-                        v150_low = core.design_volume(dist_func, params, lambda_0_low, 150)
-                        v150_high = core.design_volume(dist_func, params, lambda_0_high, 150)
+                    t_ref = anchor_return_period
+                    confidence_levels = [0.75, 0.80, 0.85, 0.90, 0.95]
+                    interval_data = []
 
-                        v150_point_val = "n/a" if v150_point is None else f"{v150_point:.2f} m³"
-                        v150_high_val = "n/a" if v150_high is None else f"{v150_high:.2f} m³"
-                        if v150_low is None:
-                            # The optimistic end falls below the lower limit of the curve (V_min)
-                            ci_interval_str = f"[< V_min – {v150_high_val}]"
-                        else:
-                            ci_interval_str = f"[{v150_low:.2f} m³ – {v150_high_val}]"
+                    for conf in confidence_levels:
+                        rate_lo, rate_hi = core.garwood_rates(k_observed, t_ref, conf)
+                        t_low = 1.0 / rate_hi
+                        t_high = 1.0 / rate_lo if rate_lo > 0 else float('inf')
 
-                        ci_data.append({
-                            "Distribution": dist_name,
-                            "V₁₅₀ Point Estimate": v150_point_val,
-                            "95% Confidence Interval [V₁₅₀,low - V₁₅₀,high]": ci_interval_str
+                        interval_data.append({
+                            "Confidence level": f"{conf*100:.0f}%",
+                            "T_low [years]": f"{t_low:.1f}",
+                            "T_high [years]": f"{t_high:.1f}"
                         })
-                    else:
-                        lambda_0 = user_lambda_0
 
-                    row = {"Distribution": dist_name, "λ₀ [events/year]": f"{lambda_0:.3f}"}
-                    for T_target in target_periods:
-                        row[f"{T_target}-year [m³]"] = fmt_volume(
-                            core.design_volume(dist_func, params, lambda_0, T_target), 4)
+                    df_intervals = pd.DataFrame(interval_data)
 
-                    results_data.append(row)
-                except Exception as e:
-                    st.warning(f"{dist_name}: {e}")
-                    results_data.append(error_row(dist_name))
-                    
-        # =========================================================================
-        # SAVE VARIABLES PERSISTENTLY FOR THE PLOT
-        # =========================================================================
-        # Only distribution-independent quantities are stored; the plot derives
-        # lambda_0 and its bounds for the selected distribution from these.
-        if calibration_method.startswith("Option 1"):
-            st.session_state.calibrated_v_anchor = anchor_block_volume
-            st.session_state.calibrated_t_anchor = anchor_return_period
-            st.session_state.calibrated_rate_low = rate_low
-            st.session_state.calibrated_rate_high = rate_high
+                    # Displaying a neat, narrow table on the right side
+                    st.dataframe(
+                        df_intervals.style.hide(axis="index"),
+                        width="stretch"
+                    )
+
         else:
-            st.session_state.calibrated_v_anchor = None
-            st.session_state.calibrated_t_anchor = None
-            st.session_state.calibrated_rate_low = None
-            st.session_state.calibrated_rate_high = None
-
-        if results_data:
-            st.session_state.annual_results_df = pd.DataFrame(results_data)
-        if ci_data:
-            st.session_state.ci_results_df = pd.DataFrame(ci_data)
-        else:
-            if 'ci_results_df' in st.session_state:
-                del st.session_state.ci_results_df
-
-    if 'annual_results_df' in st.session_state:
-        st.markdown("##### Annual Total Rockfall Frequencies (λ₀) & Calibrated Return Periods:")
-        st.dataframe(st.session_state.annual_results_df.style.hide(axis="index"))
-
-        # Note if n/a values occur
-        if "n/a" in st.session_state.annual_results_df.values:
-            st.info(r"ℹ️ **Note on 'n/a' values:** return periods $T < 1/\lambda_0$ are mathematically invalid because they are shorter than the mean recurrence interval of any rockfall event at this site (i.e., multiple events occur per year). For these periods, no unique extreme design block size can be defined.")
-
-    if calibration_method.startswith("Option 1") and 'ci_results_df' in st.session_state:
-        col_ci_table, col_ci_plot = st.columns([0.48, 0.52], gap="medium")
-        
-        with col_ci_table:
-            st.markdown("##### 🎯 95% Confidence Intervals for the 150-Year Design Block ($V_{150}$):")
-            st.dataframe(st.session_state.ci_results_df.style.hide(axis="index"), use_container_width=True)
-            st.caption(
-                "ℹ️ The confidence intervals propagate the statistical Poisson uncertainty "
-                "of the historical anchor event ($T_{ref}$ based on $k$) into the 150-year design block."
+            st.info("Estimate how many blocks (of size >= Vmin in the sample!) fall per year on average. The app will calculate the block sizes for several return periods.")
+            user_lambda_0 = st.number_input(
+                "Estimated Total Rockfalls per Year (λ₀) [events/year]:", 
+                min_value=0.001, value=1.0, step=0.1, format="%.3f",
+                on_change=clear_annual_results_table
             )
 
-        with col_ci_plot:
-            st.markdown("##### 📈 Calibrated Frequency-Magnitude Curve")
-            try:
-                # Determine best fit model from Step 2 using AIC
-                dist_options = ["genexpon", "lognorm", "weibull_min"]
-                best_dist_name = "genexpon"  # Default fallback
-                
-                aic_vals = {
-                    "genexpon": st.session_state.get('aic_gen', float('inf')),
-                    "lognorm": st.session_state.get('aic_log', float('inf')),
-                    "weibull_min": st.session_state.get('aic_wei', float('inf'))
-                }
-                # Find key with minimum AIC
-                best_dist_name = min(aic_vals, key=aic_vals.get)
-                if aic_vals[best_dist_name] == float('inf'):
-                    best_dist_name = "genexpon"
-                
-                default_idx = dist_options.index(best_dist_name) if best_dist_name in dist_options else 0
-                
-                # Selectbox with dynamic default
-                selected_plot_dist = st.selectbox(
-                    "Select Distribution to Plot:", 
-                    options=dist_options,
-                    index=default_idx,
-                    key="fm_plot_dist_selector",
-                    help="Preselected: the model with the lowest AIC in Step 2."
-                )
-                
-                # Parameter mapping
-                params_dict = {
-                    "genexpon": (stats.genexpon, ['a1', 'b1', 'c1', 'loc1', 'scale1']),
-                    "weibull_min": (stats.weibull_min, ['c2', 'loc2', 'scale2']),
-                    "lognorm": (stats.lognorm, ['s4', 'loc4', 'scale4'])
-                }
-                
-                dist_func, param_keys = params_dict[selected_plot_dist]
-                
-                if not all(pk in st.session_state for pk in param_keys):
-                    st.warning("⚠️ Fit parameters not found. Please run Step 2 first.")
-                else:
-                    params = tuple(st.session_state[pk] for pk in param_keys)
-                    
-                    # Set up the Volume axis (x-axis)
-                    v_min_emp = float(df1["sample [m³]"].dropna().min()) if 'df1' in locals() else float(min(st.session_state.volumes_m3))
+        # Results update automatically whenever an input of this step changes (fragment rerun)
+        if True:
+            results_data = []
+            ci_data = []
+            target_periods = [1, 5, 10, 25, 30, 50, 75, 100, 125, 150, 300, 500, 1000]
 
-                    # Upper limit: largest finite V150 upper CI bound of all models (fallback 10 m³)
-                    def _ci_upper_bound(interval_str):
-                        upper = str(interval_str).rsplit("–", 1)[-1].replace("m³", "").strip(" ]")
-                        try:
-                            return float(upper)
-                        except ValueError:  # "n/a"
-                            return np.nan
-                    ci_col = "95% Confidence Interval [V₁₅₀,low - V₁₅₀,high]"
-                    v150_highs = np.array([_ci_upper_bound(s) for s in st.session_state.ci_results_df[ci_col]])
-                    v150_highs = v150_highs[np.isfinite(v150_highs) & (v150_highs > 0)]
-                    v_max_calc = float(v150_highs.max()) * 1.4 if v150_highs.size else 10.0
-                    v_max_calc = max(v_max_calc, v_min_emp * 10.0)
-                    v_axis = np.geomspace(v_min_emp, v_max_calc, 200)
+            def error_row(dist_name):
+                """Result row with every column set to 'Error' (keeps the table rectangular)."""
+                row = {"Distribution": dist_name, "λ₀ [events/year]": "Error"}
+                row.update({f"{T}-year [m³]": "Error" for T in target_periods})
+                return row
+
+            distributions_dict = {name: (MODEL_SPECS[name]['dist'], MODEL_SPECS[name]['keys'])
+                                  for name in ('genexpon', 'weibull_min', 'lognorm')}
+
+            # Poisson (Garwood) 95% confidence limits of the anchor rate (Option 1 only)
+            rate_low = rate_high = None
+            if calibration_method.startswith("Option 1"):
+                rate_low, rate_high = core.garwood_rates(k_observed, anchor_return_period, 0.95)
+
+            def fmt_volume(v, decimals):
+                return "n/a" if v is None else f"{v:.{decimals}f}"
+
+            for dist_name, (dist_func, param_keys) in distributions_dict.items():
+                if all(k in st.session_state for k in param_keys):
+                    params = tuple(st.session_state[k] for k in param_keys)
+
+                    try:
+                        # Distinguishing where lambda_0 comes from
+                        if calibration_method.startswith("Option 1"):
+                            exceedance_prob_anchor = core.anchor_exceedance(dist_func, params, anchor_block_volume)
+                            if exceedance_prob_anchor <= core.MIN_EXCEEDANCE:
+                                results_data.append(error_row(dist_name))
+                                continue
+
+                            lambda_0 = core.calibrate_lambda0(dist_func, params, anchor_block_volume, anchor_return_period)
+
+                            # --- V150 point estimate and confidence limits ---
+                            lambda_0_low = rate_low / exceedance_prob_anchor
+                            lambda_0_high = rate_high / exceedance_prob_anchor
+                            v150_point = core.design_volume(dist_func, params, lambda_0, 150)
+                            v150_low = core.design_volume(dist_func, params, lambda_0_low, 150)
+                            v150_high = core.design_volume(dist_func, params, lambda_0_high, 150)
+
+                            v150_point_val = "n/a" if v150_point is None else f"{v150_point:.2f} m³"
+                            v150_high_val = "n/a" if v150_high is None else f"{v150_high:.2f} m³"
+                            if v150_low is None:
+                                # The optimistic end falls below the lower limit of the curve (V_min)
+                                ci_interval_str = f"[< V_min – {v150_high_val}]"
+                            else:
+                                ci_interval_str = f"[{v150_low:.2f} m³ – {v150_high_val}]"
+
+                            ci_data.append({
+                                "Distribution": dist_name,
+                                "V₁₅₀ Point Estimate": v150_point_val,
+                                "95% Confidence Interval [V₁₅₀,low - V₁₅₀,high]": ci_interval_str
+                            })
+                        else:
+                            lambda_0 = user_lambda_0
+
+                        row = {"Distribution": dist_name, "λ₀ [events/year]": f"{lambda_0:.3f}"}
+                        for T_target in target_periods:
+                            row[f"{T_target}-year [m³]"] = fmt_volume(
+                                core.design_volume(dist_func, params, lambda_0, T_target), 4)
+
+                        results_data.append(row)
+                    except Exception as e:
+                        st.warning(f"{dist_name}: {e}")
+                        results_data.append(error_row(dist_name))
                     
-                    # Convert Volume to equivalent axis length 'a'
-                    a_axis = v_axis ** (1.0 / 3.0)
-                    
-                    # Calculate CCDF
-                    ccdf = dist_func.sf(a_axis, *params)
-                    
-                    # Mathematically correct dynamic rates calculation for the selected distribution
-                    st_lambda_0 = None
-                    st_lambda_low = None
-                    st_lambda_high = None
-                    
-                    if calibration_method.startswith("Option 1"):
-                        v_anc = st.session_state.get('calibrated_v_anchor')
-                        t_anc = st.session_state.get('calibrated_t_anchor')
-                        r_low = st.session_state.get('calibrated_rate_low')
-                        r_high = st.session_state.get('calibrated_rate_high')
-                        if v_anc is not None and t_anc is not None:
-                            exceed_prob = core.anchor_exceedance(dist_func, params, v_anc)
-                            st_lambda_0 = core.calibrate_lambda0(dist_func, params, v_anc, t_anc)
-                            if r_low is not None and r_high is not None:
-                                st_lambda_low = r_low / exceed_prob
-                                st_lambda_high = r_high / exceed_prob
+            # =========================================================================
+            # SAVE VARIABLES PERSISTENTLY FOR THE PLOT
+            # =========================================================================
+            # Only distribution-independent quantities are stored; the plot derives
+            # lambda_0 and its bounds for the selected distribution from these.
+            if calibration_method.startswith("Option 1"):
+                st.session_state.calibrated_v_anchor = anchor_block_volume
+                st.session_state.calibrated_t_anchor = anchor_return_period
+                st.session_state.calibrated_rate_low = rate_low
+                st.session_state.calibrated_rate_high = rate_high
+            else:
+                st.session_state.calibrated_lambda_user = user_lambda_0
+                st.session_state.calibrated_v_anchor = None
+                st.session_state.calibrated_t_anchor = None
+                st.session_state.calibrated_rate_low = None
+                st.session_state.calibrated_rate_high = None
+
+            if results_data:
+                st.session_state.annual_results_df = pd.DataFrame(results_data)
+            if ci_data:
+                st.session_state.ci_results_df = pd.DataFrame(ci_data)
+            else:
+                if 'ci_results_df' in st.session_state:
+                    del st.session_state.ci_results_df
+
+        if 'annual_results_df' in st.session_state:
+            st.markdown("##### Annual Total Rockfall Frequencies (λ₀) & Calibrated Return Periods:")
+            st.dataframe(st.session_state.annual_results_df.style.hide(axis="index"))
+
+            # Note if n/a values occur
+            if "n/a" in st.session_state.annual_results_df.values:
+                st.info(r"ℹ️ **Note on 'n/a' values:** return periods $T < 1/\lambda_0$ are mathematically invalid because they are shorter than the mean recurrence interval of any rockfall event at this site (i.e., multiple events occur per year). For these periods, no unique extreme design block size can be defined.")
+
+        show_ci = calibration_method.startswith("Option 1") and 'ci_results_df' in st.session_state
+        if 'annual_results_df' in st.session_state:
+            col_ci_table, col_ci_plot = st.columns([0.48, 0.52], gap="medium")
+
+            with col_ci_table:
+              if show_ci:
+                st.markdown("##### 🎯 95% Confidence Intervals for the 150-Year Design Block ($V_{150}$):")
+                st.dataframe(st.session_state.ci_results_df.style.hide(axis="index"), width="stretch")
+                st.caption(
+                    "ℹ️ The confidence intervals propagate the statistical Poisson uncertainty "
+                    "of the historical anchor event ($T_{ref}$ based on $k$) into the 150-year design block."
+                )
+              else:
+                st.info("ℹ️ Option 2: no confidence interval is computed because λ₀ is entered directly. "
+                        "The plot shows the frequency-magnitude curves for the entered λ₀.")
+
+            with col_ci_plot:
+                st.markdown("##### 📈 Calibrated Frequency-Magnitude Curve")
+                try:
+                    # Determine best fit model from Step 2 using AIC
+                    dist_options = ["genexpon", "lognorm", "weibull_min"]
+                    best_dist_name = "genexpon"  # Default fallback
+                
+                    aic_vals = {
+                        "genexpon": st.session_state.get('aic_gen', float('inf')),
+                        "lognorm": st.session_state.get('aic_log', float('inf')),
+                        "weibull_min": st.session_state.get('aic_wei', float('inf'))
+                    }
+                    # Find key with minimum AIC
+                    best_dist_name = min(aic_vals, key=aic_vals.get)
+                    if aic_vals[best_dist_name] == float('inf'):
+                        best_dist_name = "genexpon"
+                
+                    default_idx = dist_options.index(best_dist_name) if best_dist_name in dist_options else 0
+                
+                    # Selectbox with dynamic default
+                    selected_plot_dist = st.selectbox(
+                        "Select Distribution to Plot:", 
+                        options=dist_options,
+                        index=default_idx,
+                        key="fm_plot_dist_selector",
+                        help="Preselected: the model with the lowest AIC in Step 2. AIC and BIC measure the fit "
+                             "to the sampled range, not to the design tail: compare the other models (thin lines)."
+                    )
+                
+                    # Parameter mapping
+                    params_dict = {
+                        "genexpon": (stats.genexpon, ['a1', 'b1', 'c1', 'loc1', 'scale1']),
+                        "weibull_min": (stats.weibull_min, ['c2', 'loc2', 'scale2']),
+                        "lognorm": (stats.lognorm, ['s4', 'loc4', 'scale4'])
+                    }
+                
+                    dist_func, param_keys = params_dict[selected_plot_dist]
+                
+                    if not all(pk in st.session_state for pk in param_keys):
+                        st.warning("⚠️ Fit parameters not found. Please run Step 2 first.")
                     else:
-                        st_lambda_0 = user_lambda_0
+                        params = tuple(st.session_state[pk] for pk in param_keys)
                     
-                    # Generate compact matplotlib figure (perfect for 2-column layout)
-                    with MPL_LOCK:
-                        fig_fm, ax_fm = plt.subplots(figsize=(5.5, 3.8), dpi=300)
-                        fig_fm.patch.set_facecolor('white')
-                        ax_fm.set_facecolor('white')
+                        # Set up the Volume axis (x-axis)
+                        v_min_emp = float(min(st.session_state.volumes_m3))
+
+                        # Upper limit: largest finite V150 upper CI bound of all models (fallback 10 m³)
+                        def _ci_upper_bound(interval_str):
+                            upper = str(interval_str).rsplit("–", 1)[-1].replace("m³", "").strip(" ]")
+                            try:
+                                return float(upper)
+                            except ValueError:  # "n/a"
+                                return np.nan
+                        ci_col = "95% Confidence Interval [V₁₅₀,low - V₁₅₀,high]"
+                        ci_strings = st.session_state.ci_results_df[ci_col] if show_ci else []
+                        v150_highs = np.array([_ci_upper_bound(s) for s in ci_strings])
+                        v150_highs = v150_highs[np.isfinite(v150_highs) & (v150_highs > 0)]
+                        v_max_calc = float(v150_highs.max()) * 1.4 if v150_highs.size else 10.0
+                        v_max_calc = max(v_max_calc, v_min_emp * 10.0)
+                        v_axis = np.geomspace(v_min_emp, v_max_calc, 200)
                     
-                        # Plot model curve
-                        ax_fm.plot(
-                            v_axis, 
-                            st_lambda_0 * ccdf, 
-                            color="#1f77b4", 
-                            lw=2.0, 
-                            label=f"Model ({selected_plot_dist})"
-                        )
+                        # Convert Volume to equivalent axis length 'a'
+                        a_axis = v_axis ** (1.0 / 3.0)
                     
-                        # Plot confidence band if Option 1 bounds are present
-                        if st_lambda_low is not None and st_lambda_high is not None:
-                            ax_fm.fill_between(
-                                v_axis, 
-                                st_lambda_low * ccdf, 
-                                st_lambda_high * ccdf, 
-                                color="#1f77b4", 
-                                alpha=0.15, 
-                                label="95% Confidence Band"
-                            )
-                        
-                            # Plot anchor point
+                        # Calculate CCDF
+                        ccdf = dist_func.sf(a_axis, *params)
+                    
+                        # Mathematically correct dynamic rates calculation for the selected distribution
+                        st_lambda_0 = None
+                        st_lambda_low = None
+                        st_lambda_high = None
+                    
+                        if calibration_method.startswith("Option 1"):
                             v_anc = st.session_state.get('calibrated_v_anchor')
                             t_anc = st.session_state.get('calibrated_t_anchor')
+                            r_low = st.session_state.get('calibrated_rate_low')
+                            r_high = st.session_state.get('calibrated_rate_high')
                             if v_anc is not None and t_anc is not None:
-                                ax_fm.scatter(
-                                    [v_anc], 
-                                    [1.0 / t_anc], 
-                                    color="#d62728", 
-                                    s=50, 
-                                    zorder=5, 
-                                    edgecolors='black', 
-                                    label=f"Anchor ({v_anc} m³, {t_anc:g} a)"
+                                exceed_prob = core.anchor_exceedance(dist_func, params, v_anc)
+                                st_lambda_0 = core.calibrate_lambda0(dist_func, params, v_anc, t_anc)
+                                if r_low is not None and r_high is not None:
+                                    st_lambda_low = r_low / exceed_prob
+                                    st_lambda_high = r_high / exceed_prob
+                        else:
+                            st_lambda_0 = st.session_state.get('calibrated_lambda_user', user_lambda_0)
+
+                        def _lambda0_for(name):
+                            """Central lambda_0 of another model, for the comparison curves."""
+                            d, keys = params_dict[name]
+                            p = tuple(st.session_state[k] for k in keys)
+                            if calibration_method.startswith("Option 1"):
+                                try:
+                                    return d, p, core.calibrate_lambda0(d, p, st.session_state.get('calibrated_v_anchor'),
+                                                                         st.session_state.get('calibrated_t_anchor'))
+                                except (ValueError, TypeError):
+                                    return d, p, None
+                            return d, p, st_lambda_0
+                    
+                        # Generate compact matplotlib figure (perfect for 2-column layout)
+                        with MPL_LOCK:
+                            fig_fm, ax_fm = plt.subplots(figsize=(5.5, 3.8), dpi=150)
+                            fig_fm.patch.set_facecolor('white')
+                            ax_fm.set_facecolor('white')
+                    
+                            # Thin comparison curves of the other models
+                            for other in dist_options:
+                                if other == selected_plot_dist or not all(k in st.session_state for k in params_dict[other][1]):
+                                    continue
+                                d_o, p_o, lam_o = _lambda0_for(other)
+                                if lam_o is not None:
+                                    ax_fm.plot(v_axis, lam_o * d_o.sf(a_axis, *p_o), color=MODEL_SPECS[other]['color'],
+                                               lw=0.9, alpha=0.8, label=other)
+
+                            # Plot model curve
+                            ax_fm.plot(
+                                v_axis, 
+                                st_lambda_0 * ccdf, 
+                                color="#1f77b4", 
+                                lw=2.0, 
+                                label=f"Model ({selected_plot_dist})"
+                            )
+                    
+                            # Plot confidence band if Option 1 bounds are present
+                            if st_lambda_low is not None and st_lambda_high is not None:
+                                ax_fm.fill_between(
+                                    v_axis, 
+                                    st_lambda_low * ccdf, 
+                                    st_lambda_high * ccdf, 
+                                    color="#1f77b4", 
+                                    alpha=0.15, 
+                                    label="95% Confidence Band"
                                 )
+                        
+                                # Plot anchor point
+                                v_anc = st.session_state.get('calibrated_v_anchor')
+                                t_anc = st.session_state.get('calibrated_t_anchor')
+                                if v_anc is not None and t_anc is not None:
+                                    ax_fm.scatter(
+                                        [v_anc], 
+                                        [1.0 / t_anc], 
+                                        color="#d62728", 
+                                        s=50, 
+                                        zorder=5, 
+                                        edgecolors='black', 
+                                        label=f"Anchor ({v_anc} m³, {t_anc:g} a)"
+                                    )
                     
-                        # Format Plot (Log-Log Scale)
-                        ax_fm.set_xscale("log")
-                        ax_fm.set_yscale("log")
-                        ax_fm.set_xlabel(r"Volume $V$ [$\mathrm{m}^3$]", fontsize=9)
-                        ax_fm.set_ylabel(r"Rate $\lambda(V)$ [$\mathrm{a}^{-1}$]", fontsize=9)
-                        ax_fm.grid(True, which="both", ls="--", alpha=0.4, color="#cccccc")
-                        ax_fm.tick_params(axis='both', which='major', labelsize=8)
+                            # Format Plot (Log-Log Scale)
+                            ax_fm.set_xscale("log")
+                            ax_fm.set_yscale("log")
+                            ax_fm.set_xlabel(r"Volume $V$ [$\mathrm{m}^3$]", fontsize=9)
+                            ax_fm.set_ylabel(r"Rate $\lambda(V)$ [$\mathrm{a}^{-1}$]", fontsize=9)
+                            ax_fm.grid(True, which="both", ls="--", alpha=0.4, color="#cccccc")
+                            ax_fm.tick_params(axis='both', which='major', labelsize=8)
                     
-                        # Secondary y-axis for Return Period T
-                        ax_fm_t = ax_fm.twinx()
-                        ax_fm_t.set_yscale("log")
-                        ax_fm_t.set_ylim(ax_fm.get_ylim())
+                            # Secondary y-axis for Return Period T
+                            ax_fm_t = ax_fm.twinx()
+                            ax_fm_t.set_yscale("log")
+                            ax_fm_t.set_ylim(ax_fm.get_ylim())
                     
-                        ticks_lambda = ax_fm.get_yticks()
-                        ticks_t = []
-                        for l in ticks_lambda:
-                            if l > 0:
-                                t_val = 1.0 / l
-                                if t_val < 0.001:
-                                    exponent = int(np.floor(np.log10(t_val)))
-                                    ticks_t.append(f"10^{exponent}")
-                                elif t_val < 0.1:
-                                    ticks_t.append(f"{t_val:.3f}".rstrip("0"))
-                                elif t_val < 1.0:
-                                    ticks_t.append(f"{t_val:.1f}")
-                                elif t_val <= 1000:
-                                    ticks_t.append(f"{int(np.round(t_val))}")
+                            ticks_lambda = ax_fm.get_yticks()
+                            ticks_t = []
+                            for l in ticks_lambda:
+                                if l > 0:
+                                    t_val = 1.0 / l
+                                    if t_val < 0.001:
+                                        exponent = int(np.floor(np.log10(t_val)))
+                                        ticks_t.append(f"10^{exponent}")
+                                    elif t_val < 0.1:
+                                        ticks_t.append(f"{t_val:.3f}".rstrip("0"))
+                                    elif t_val < 1.0:
+                                        ticks_t.append(f"{t_val:.1f}")
+                                    elif t_val <= 1000:
+                                        ticks_t.append(f"{int(np.round(t_val))}")
+                                    else:
+                                        exponent = int(np.round(np.log10(t_val)))
+                                        ticks_t.append(f"10^{exponent}")
                                 else:
-                                    exponent = int(np.round(np.log10(t_val)))
-                                    ticks_t.append(f"10^{exponent}")
-                            else:
-                                ticks_t.append("∞")
-                        ax_fm_t.set_yticks(ticks_lambda)
-                        ax_fm_t.set_yticklabels(ticks_t, color="#555555", fontsize=7)
-                        ax_fm_t.set_ylabel("Return Period $T$ [years]", fontsize=8, color="#555555")
-                        ax_fm_t.tick_params(axis='y', which='major', labelsize=7)
+                                    ticks_t.append("∞")
+                            ax_fm_t.set_yticks(ticks_lambda)
+                            ax_fm_t.set_yticklabels(ticks_t, color="#555555", fontsize=7)
+                            ax_fm_t.set_ylabel("Return Period $T$ [years]", fontsize=8, color="#555555")
+                            ax_fm_t.tick_params(axis='y', which='major', labelsize=7)
                     
-                        ax_fm.legend(loc="lower left", frameon=True, facecolor="white", edgecolor="#e5e5e5", fontsize=7)
-                        plt.tight_layout()
+                            ax_fm.legend(loc="lower left", frameon=True, facecolor="white", edgecolor="#e5e5e5", fontsize=7)
+                            plt.tight_layout()
                     
-                        st.pyplot(fig_fm)
-                        plt.close(fig_fm)
+                            st.pyplot(fig_fm)
+                            plt.close(fig_fm)
                     
-            except Exception as e:
-                st.error(f"Plot could not be generated: {str(e)}")
+                except Exception as e:
+                    st.error(f"Plot could not be generated: {str(e)}")
 
-    # =========================================================================
-    # STEP 4: STOCHASTIC MONTE CARLO SAMPLING & BLOCKLIST EXPORT
-    # =========================================================================
-    st.divider()
-    st.header("Step 4: Stochastic Monte Carlo Sampling & Blocklist Export")
-    st.markdown(
-        "Extract synthetic, truncated block populations from the validated best-fit distribution "
-        "formatted for direct ingestion into 3D rockfall trajectory simulators (RAMMS, Rockyfor3D, and THROW)."
-    )
+
+    step3_return_periods()
+
+    @st.fragment
+    def step4_blocklist_export():
+        """Step 4 runs as a fragment: changing export settings reruns only this section."""
+        # =========================================================================
+        # STEP 4: STOCHASTIC MONTE CARLO SAMPLING & BLOCKLIST EXPORT
+        # =========================================================================
+        st.divider()
+        st.header("Step 4: Stochastic Monte Carlo Sampling & Blocklist Export")
+        st.markdown(
+            "Extract synthetic, truncated block populations from the validated best-fit distribution "
+            "formatted for direct ingestion into 3D rockfall trajectory simulators (RAMMS, Rockyfor3D, and THROW)."
+        )
     
-    # Determine which distributions have fitted parameters and can be selected
-    available_dists_for_download = []
+        # Determine which distributions have fitted parameters and can be selected
+        available_dists_for_download = []
     
-    # Check if parameters for genexpon are available
-    if 'a1' in st.session_state and 'b1' in st.session_state and 'c1' in st.session_state and 'loc1' in st.session_state and 'scale1' in st.session_state:
-        available_dists_for_download.append('genexpon')
-    # Check if parameters for weibull_min are available
-    if 'c2' in st.session_state and 'loc2' in st.session_state and 'scale2' in st.session_state:
-        available_dists_for_download.append('weibull_min')
-    # Check if parameters for lognorm are available
-    if 's4' in st.session_state and 'loc4' in st.session_state and 'scale4' in st.session_state:
-        available_dists_for_download.append('lognorm')
+        # Check if parameters for genexpon are available
+        if 'a1' in st.session_state and 'b1' in st.session_state and 'c1' in st.session_state and 'loc1' in st.session_state and 'scale1' in st.session_state:
+            available_dists_for_download.append('genexpon')
+        # Check if parameters for weibull_min are available
+        if 'c2' in st.session_state and 'loc2' in st.session_state and 'scale2' in st.session_state:
+            available_dists_for_download.append('weibull_min')
+        # Check if parameters for lognorm are available
+        if 's4' in st.session_state and 'loc4' in st.session_state and 'scale4' in st.session_state:
+            available_dists_for_download.append('lognorm')
     
-    selected_download_distribution = None
-    if not available_dists_for_download:
-        st.info("Please load data and select one distribution in the 'Fitting Probability Functions' section to enable generating a filtered distribution.")
-        generation_possible_overall = False # Flag to disable generation controls
-    else:
-        selected_download_distribution = st.selectbox(
-            "Select Distribution for Generation:",
-            options=available_dists_for_download,
-            key="selected_download_dist",
-            on_change=clear_generated_blocks
-        )
-        generation_possible_overall = True
-
-
-    # Controls are only displayed if at least one distribution is available for generation
-    if generation_possible_overall:
-        st.info(f"Generating blocks from the fitted **{selected_download_distribution}** distribution.")
-
-        # 2. Min/Max Block Axis Input (for block axis [m])
-        st.markdown("Set the minimum and maximum **block volume** values for the generated distribution (values outside this range will be excluded).")
-        
-        st.info("""
-* **Lower Cut-off:** Define a reasonable minimum block size based on the limitations of your target simulation tool.
-* **Upper Cut-off:** Use the return period calibration above to neglect extreme, highly improbable events, depending on your specific protection goals.
-        """)
-        
-        col1, col2 = st.columns(2)
-        # Inputs are now in volume (m³)
-        min_block_volume = col1.number_input(
-            "Minimum Block Volume [m³]:", 
-            min_value=0.000001, 
-            value=0.025, 
-            step=0.005, 
-            format="%.6f", 
-            on_change=clear_generated_blocks
-        )
-        max_block_volume = col2.number_input(
-            "Maximum Block Volume [m³]:", 
-            min_value=min_block_volume + 0.000001, 
-            value=2.00, 
-            step=0.05, 
-            format="%.6f", 
-            on_change=clear_generated_blocks
-        )
-
-
-        if min_block_volume >= max_block_volume:
-            st.error("Minimum block volume must be less than maximum block volume.")
-            generation_possible_overall = False # Disable generation if the range is invalid
-
-        # Number of samples to generate
-        num_samples = st.slider(
-            "Number of blocks to generate:", 
-            min_value=500, 
-            max_value=10000, 
-            value=1000, 
-            step=500, 
-            key="num_samples_slider_download",
-            help="Generate a larger number of samples to ensure sufficient blocks after filtering.",
-            on_change=clear_generated_blocks
-        )
-
-        random_seed = st.number_input(
-            "Random seed",
-            min_value=0,
-            value=42,
-            step=1,
-            key="random_seed_input",
-            help="Seed of the random number generator. The same seed and inputs reproduce the same blocklist.",
-            on_change=clear_generated_blocks
-        )
-
-        # 3. Output Type Selection
-        st.markdown("Select the output unit for the generated block list (for THROW, the block mass [t] is required):")
-        selected_output_unit = st.radio(
-            "Output Unit:",
-            ('Block Volume [m³]', 'Block Mass [t]'),
-            key="output_unit_selector",
-            on_change=clear_generated_blocks
-        )
-
-        download_density_kg_m3 = None
-        if selected_output_unit == 'Block Mass [t]':
-            download_density_kg_m3 = st.number_input(
-                "Density for mass calculation [kg/m³]:", 
-                min_value=250, 
-                value=2650, 
-                step=50, 
-                key="download_density_input",
+        selected_download_distribution = None
+        if not available_dists_for_download:
+            st.info("Please load data and select one distribution in the 'Fitting Probability Functions' section to enable generating a filtered distribution.")
+            generation_possible_overall = False # Flag to disable generation controls
+        else:
+            selected_download_distribution = st.selectbox(
+                "Select Distribution for Generation:",
+                options=available_dists_for_download,
+                key="selected_download_dist",
                 on_change=clear_generated_blocks
             )
-            if download_density_kg_m3 <= 0:
-                st.error("Density must be greater than 0 for mass calculation.")
-                generation_possible_overall = False # Disable generation if density is invalid
+            generation_possible_overall = True
 
-        # Generation Button
+
+        # Controls are only displayed if at least one distribution is available for generation
         if generation_possible_overall:
-            if st.button("Generate Filtered Blocklist", key="generate_filtered_button"):
-                with st.spinner("Generating and filtering distribution..."):
-                    spec = MODEL_SPECS[selected_download_distribution]
-                    dist_function = spec['dist']
-                    params_for_rvs = tuple(st.session_state[k] for k in spec['keys'])
+            st.info(f"Generating blocks from the fitted **{selected_download_distribution}** distribution.")
 
-                    # Inverse-transform sampling over the truncated interval with a local seeded generator
-                    try:
-                        generated_volumes = core.sample_blocks(dist_function, params_for_rvs, min_block_volume,
-                                                               max_block_volume, num_samples, random_seed)
-                    except ValueError as e:
-                        # Volume window has (numerically) zero probability mass under the fitted model
-                        st.error(str(e))
-                        generated_volumes = None
+            # 2. Min/Max Block Axis Input (for block axis [m])
+            st.markdown("Set the minimum and maximum **block volume** values for the generated distribution (values outside this range will be excluded).")
+        
+            st.info("""
+    * **Lower Cut-off:** Define a reasonable minimum block size based on the limitations of your target simulation tool.
+    * **Upper Cut-off:** Use the return period calibration above to neglect extreme, highly improbable events, depending on your specific protection goals.
+            """)
+        
+            col1, col2 = st.columns(2)
+            # Inputs are now in volume (m³)
+            min_block_volume = col1.number_input(
+                "Minimum Block Volume [m³]:", 
+                min_value=0.000001, 
+                value=0.025, 
+                step=0.005, 
+                format="%.6f", 
+                on_change=clear_generated_blocks
+            )
+            max_block_volume = col2.number_input(
+                "Maximum Block Volume [m³]:", 
+                min_value=min_block_volume + 0.000001, 
+                value=2.00, 
+                step=0.05, 
+                format="%.6f", 
+                on_change=clear_generated_blocks
+            )
 
-                    if generated_volumes is None:
-                        st.session_state.generated_blocks_for_download = []
-                        st.session_state.output_unit_for_download = None
-                    elif generated_volumes:
-                        # Convert to desired output unit
-                        final_output_blocks_converted = []
-                        if selected_output_unit == 'Block Volume [m³]':
-                            final_output_blocks_converted = list(generated_volumes)
-                            st.session_state.output_unit_for_download = 'm3'
-                        elif selected_output_unit == 'Block Mass [t]':
-                            if download_density_kg_m3 and download_density_kg_m3 > 0:
-                                final_output_blocks_converted = [(v * download_density_kg_m3) / 1000 for v in generated_volumes]
-                                st.session_state.output_unit_for_download = 't'
-                            else:
-                                st.error("Invalid density for mass calculation. Please provide a positive density.")
-                                final_output_blocks_converted = [] # Clear if density is invalid
-                                st.session_state.output_unit_for_download = None
 
-                        st.session_state.generated_blocks_for_download = final_output_blocks_converted
-                        
-                        if final_output_blocks_converted:
-                            st.success(f"Generated {len(final_output_blocks_converted)} blocks for download in '{selected_output_unit}'.")
-                            
-                            # Optional: Display a small histogram of the generated blocks (in their final unit)
-                            with MPL_LOCK:
-                                fig_gen, ax_gen = plt.subplots(figsize=(8, 4))
-                                ax_gen.hist(final_output_blocks_converted, bins='auto', density=True, histtype='stepfilled', color='tab:blue', alpha=0.3)
-                                ax_gen.set_title(f"Histogram of Generated Blocks ({len(final_output_blocks_converted)} blocks)")
-                                ax_gen.set_xlabel(selected_output_unit)
-                                ax_gen.set_ylabel("Probability density")
-                                st.pyplot(fig_gen)
-                                plt.close(fig_gen)
-                        else:
-                            st.warning("No blocks generated within the specified min/max range after unit conversion. Adjust parameters.")
+            if min_block_volume >= max_block_volume:
+                st.error("Minimum block volume must be less than maximum block volume.")
+                generation_possible_overall = False # Disable generation if the range is invalid
+
+            # Number of samples to generate
+            num_samples = st.slider(
+                "Number of blocks to generate:", 
+                min_value=500, 
+                max_value=10000, 
+                value=1000, 
+                step=500, 
+                key="num_samples_slider_download",
+                help="Generate a larger number of samples to ensure sufficient blocks after filtering.",
+                on_change=clear_generated_blocks
+            )
+
+            random_seed = st.number_input(
+                "Random seed",
+                min_value=0,
+                value=42,
+                step=1,
+                key="random_seed_input",
+                help="Seed of the random number generator. The same seed and inputs reproduce the same blocklist.",
+                on_change=clear_generated_blocks
+            )
+
+            # 3. Output Type Selection
+            st.markdown("Select the output unit for the generated block list (for THROW, the block mass [t] is required):")
+            selected_output_unit = st.radio(
+                "Output Unit:",
+                ('Block Volume [m³]', 'Block Mass [t]'),
+                key="output_unit_selector",
+                on_change=clear_generated_blocks
+            )
+
+            download_density_kg_m3 = None
+            if selected_output_unit == 'Block Mass [t]':
+                download_density_kg_m3 = st.number_input(
+                    "Density for mass calculation [kg/m³]:", 
+                    min_value=250, 
+                    value=2650, 
+                    step=50, 
+                    key="download_density_input",
+                    on_change=clear_generated_blocks
+                )
+                if download_density_kg_m3 <= 0:
+                    st.error("Density must be greater than 0 for mass calculation.")
+                    generation_possible_overall = False # Disable generation if density is invalid
+
+            # Generation Button
+            if generation_possible_overall:
+                if st.button("Generate Filtered Blocklist", key="generate_filtered_button"):
+                    with st.spinner("Generating and filtering distribution..."):
+                        spec = MODEL_SPECS[selected_download_distribution]
+                        dist_function = spec['dist']
+                        params_for_rvs = tuple(st.session_state[k] for k in spec['keys'])
+
+                        # Inverse-transform sampling over the truncated interval with a local seeded generator
+                        try:
+                            generated_volumes = core.sample_blocks(dist_function, params_for_rvs, min_block_volume,
+                                                                   max_block_volume, num_samples, random_seed)
+                        except ValueError as e:
+                            # Volume window has (numerically) zero probability mass under the fitted model
+                            st.error(str(e))
+                            generated_volumes = None
+
+                        if generated_volumes is None:
                             st.session_state.generated_blocks_for_download = []
                             st.session_state.output_unit_for_download = None
-                    else:
-                        st.warning("No blocks generated within the specified min/max range. Try adjusting the range or increase the 'Number of blocks to generate'.")
-                        st.session_state.generated_blocks_for_download = []
-                        st.session_state.output_unit_for_download = None
-        else: # generation_possible_overall is False (due to min/max error or density error)
-            st.info("Adjust input values or ensure selected distribution parameters are available for generation.")
+                        elif generated_volumes:
+                            # Convert to desired output unit
+                            final_output_blocks_converted = []
+                            if selected_output_unit == 'Block Volume [m³]':
+                                final_output_blocks_converted = list(generated_volumes)
+                                st.session_state.output_unit_for_download = 'm3'
+                            elif selected_output_unit == 'Block Mass [t]':
+                                if download_density_kg_m3 and download_density_kg_m3 > 0:
+                                    final_output_blocks_converted = [(v * download_density_kg_m3) / 1000 for v in generated_volumes]
+                                    st.session_state.output_unit_for_download = 't'
+                                else:
+                                    st.error("Invalid density for mass calculation. Please provide a positive density.")
+                                    final_output_blocks_converted = [] # Clear if density is invalid
+                                    st.session_state.output_unit_for_download = None
+
+                            st.session_state.generated_blocks_for_download = final_output_blocks_converted
+                        
+                            if final_output_blocks_converted:
+                                st.success(f"Generated {len(final_output_blocks_converted)} blocks for download in '{selected_output_unit}'.")
+                            
+                                # Optional: Display a small histogram of the generated blocks (in their final unit)
+                                with MPL_LOCK:
+                                    fig_gen, ax_gen = plt.subplots(figsize=(8, 4))
+                                    ax_gen.hist(final_output_blocks_converted, bins='auto', density=True, histtype='stepfilled', color='tab:blue', alpha=0.3)
+                                    ax_gen.set_title(f"Histogram of Generated Blocks ({len(final_output_blocks_converted)} blocks)")
+                                    ax_gen.set_xlabel(selected_output_unit)
+                                    ax_gen.set_ylabel("Probability density")
+                                    st.pyplot(fig_gen)
+                                    plt.close(fig_gen)
+                            else:
+                                st.warning("No blocks generated within the specified min/max range after unit conversion. Adjust parameters.")
+                                st.session_state.generated_blocks_for_download = []
+                                st.session_state.output_unit_for_download = None
+                        else:
+                            st.warning("No blocks generated within the specified min/max range. Try adjusting the range or increase the 'Number of blocks to generate'.")
+                            st.session_state.generated_blocks_for_download = []
+                            st.session_state.output_unit_for_download = None
+            else: # generation_possible_overall is False (due to min/max error or density error)
+                st.info("Adjust input values or ensure selected distribution parameters are available for generation.")
 
 
-    # 4. Download Button (only display if blocks were successfully generated)
-    if 'generated_blocks_for_download' in st.session_state and st.session_state.generated_blocks_for_download and st.session_state.output_unit_for_download:
+        # 4. Download Button (only display if blocks were successfully generated)
+        if 'generated_blocks_for_download' in st.session_state and st.session_state.generated_blocks_for_download and st.session_state.output_unit_for_download:
         
-        # Format the blocks as a string, each on a new line
-        # Use different precision for volume (m³) vs mass (t)
-        if st.session_state.output_unit_for_download == 'm3':
-             output_string = "\n".join(f"{x:.6f}" for x in st.session_state.generated_blocks_for_download) # 6 decimal places for m³
-             file_name = f"{selected_download_distribution}_filtered_{st.session_state.output_unit_for_download}.txt"
-        else: # 't'
-             output_string = "\n".join(f"{x:.6f}" for x in st.session_state.generated_blocks_for_download) # 6 decimal places for t
-             file_name = f"{selected_download_distribution}_filtered_{st.session_state.output_unit_for_download}.txt"
+            # Format the blocks as a string, each on a new line
+            # Use different precision for volume (m³) vs mass (t)
+            if st.session_state.output_unit_for_download == 'm3':
+                 output_string = "\n".join(f"{x:.6f}" for x in st.session_state.generated_blocks_for_download) # 6 decimal places for m³
+                 file_name = f"{selected_download_distribution}_filtered_{st.session_state.output_unit_for_download}.txt"
+            else: # 't'
+                 output_string = "\n".join(f"{x:.6f}" for x in st.session_state.generated_blocks_for_download) # 6 decimal places for t
+                 file_name = f"{selected_download_distribution}_filtered_{st.session_state.output_unit_for_download}.txt"
 
-        st.download_button(
-            label=f"Download Generated Blocklist ({st.session_state.output_unit_for_download.upper()})",
-            data=output_string,
-            file_name=file_name,
-            mime="text/plain",
-            on_click="ignore",
-            help=f"Download the list of generated block values in {st.session_state.output_unit_for_download.upper()}."
-        )
+            st.download_button(
+                label=f"Download Generated Blocklist ({st.session_state.output_unit_for_download.upper()})",
+                data=output_string,
+                file_name=file_name,
+                mime="text/plain",
+                on_click="ignore",
+                help=f"Download the list of generated block values in {st.session_state.output_unit_for_download.upper()}."
+            )
+
+    step4_blocklist_export()
+

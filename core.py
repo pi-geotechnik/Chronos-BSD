@@ -59,7 +59,10 @@ def fit_all(m_axes):
       * all models: loc < 0                     -> refit with floc = 0
       * weibull_min, lognorm: loc >= min(a)     -> refit with floc = 0.95 * min(a)
 
-    Returns {name: {'params': tuple | None, 'loc_fixed': bool, 'error': str | None}}.
+    Returns {name: {'params': tuple | None, 'loc_fixed': bool, 'loc_rule': str, 'error': str | None}}.
+    loc_rule is 'free' (unconstrained MLE), 'zero' (loc fixed a priori at the physical origin) or
+    'boundary' (loc set to 0.95 * min(a)). Only 'zero' sets loc_fixed = True: a loc derived from the
+    sample minimum is data-dependent and therefore counted as an estimated parameter in AIC/BIC.
     A failed fit is reported via 'error' and does not affect the other models.
     """
     data = np.asarray(m_axes, dtype=float)
@@ -69,21 +72,26 @@ def fit_all(m_axes):
         try:
             params = dist.fit(data)
             loc = params[-2]
-            loc_fixed = False
+            loc_rule = 'free'
             if loc < 0:
                 params = dist.fit(data, floc=0)
-                loc_fixed = True
+                loc_rule = 'zero'
             elif name in ('weibull_min', 'lognorm') and loc >= a_min:
                 params = dist.fit(data, floc=a_min * 0.95)
-                loc_fixed = True
-            fits[name] = {'params': tuple(float(p) for p in params), 'loc_fixed': loc_fixed, 'error': None}
+                loc_rule = 'boundary'
+            fits[name] = {'params': tuple(float(p) for p in params), 'loc_fixed': loc_rule == 'zero',
+                          'loc_rule': loc_rule, 'error': None}
         except Exception as e:
-            fits[name] = {'params': None, 'loc_fixed': False, 'error': str(e)}
+            fits[name] = {'params': None, 'loc_fixed': False, 'loc_rule': None, 'error': str(e)}
     return fits
 
 
 def n_free_params(dist_name, loc_fixed):
-    """Number of parameters estimated by MLE: shapes + scale + loc (only if loc was not fixed via floc)."""
+    """
+    Number of parameters estimated from the data: shapes + scale + loc.
+    loc is not counted only if it was fixed a priori at zero (loc_fixed = True); a loc set to
+    0.95 * min(a) depends on the sample and is counted.
+    """
     return N_SHAPE_PARAMS[dist_name] + 1 + (0 if loc_fixed else 1)
 
 
