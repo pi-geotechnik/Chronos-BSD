@@ -16,10 +16,10 @@
 # Version 2.4 Nov 2026: adding Poisson-Gamma confindence interval (after Garwood, 1936), removing expon model
 # Version 2.5 Nov 2026: determining best-fit, adding figure with confidence band
 # Version 2.6 Nov 2026: review fixes - AIC/BIC count only free parameters, local seeded RNG
-#                       for sampling, input validation, cached fits, unit tests (tests/)
+#                       for sampling, input validation, cached fits, unit tests (tests/), adding Patergassen sample
 # Version 3.0 Nov 2026: faster reruns (Step 3/4 as fragments, cached figures), loc = 0.95*min(a)
 #                       counted as estimated parameter (boundary rule with 1% tolerance),
-#                       F-M plot for both options with all models
+#                       F-M plot for both options with all models, adding Obersee sample
 # 
 # --------------------------------------------------------------
 
