@@ -87,3 +87,15 @@ def test_sampling_reproducible_and_bounded():
     s2 = core.sample_blocks(dist, params, 0.01, 2.0, 500, seed=42)
     assert s1 == s2
     assert min(s1) >= 0.01 * (1 - 1e-9) and max(s1) <= 2.0 * (1 + 1e-9)
+
+
+def test_no_near_boundary_fits_remain():
+    # Rule (ii) with tolerance: no weibull_min/lognorm fit may keep a free loc within 1% below min(a),
+    # where the three-parameter likelihood degenerates (bootstrap resamples of the Patergassen sample).
+    a = load_axes("blocklist_patergassen_metasandstone_m3.txt")
+    rng = np.random.default_rng(1)
+    for _ in range(30):
+        b = rng.choice(a, len(a), replace=True)
+        for name, fit in core.fit_all(b).items():
+            if name in ("weibull_min", "lognorm") and fit["loc_rule"] == "free":
+                assert fit["params"][-2] < core.BOUNDARY_TOL * b.min()
