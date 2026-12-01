@@ -12,13 +12,14 @@
 # Version 1.2 Jun 2026: adding Rosin-Rammler/Weibull_min
 # Version 2.1 Jul 2026: replacing powerlaw by lognorm and adding annuality analysis
 # Version 2.2 Oct 2026: adding return periods 500 and 1000
-# Version 2.3 Nov 2026: adding KS-Test, sorting parameters and more sample files
+# Version 2.3 Nov 2026: adding KS-Test, sorting parameters and more sample files (later removed)
 # Version 2.4 Nov 2026: adding Poisson-Gamma confindence interval (after Garwood, 1936), removing expon model
 # Version 2.5 Nov 2026: determining best-fit, adding figure with confidence band
 # Version 2.6 Nov 2026: review fixes - AIC/BIC count only free parameters, local seeded RNG
 #                       for sampling, input validation, cached fits, unit tests (tests/)
 # Version 3.0 Nov 2026: faster reruns (Step 3/4 as fragments, cached figures), loc = 0.95*min(a)
-#                       counted as estimated parameter, F-M plot for both options with all models
+#                       counted as estimated parameter (boundary rule with 1% tolerance),
+#                       F-M plot for both options with all models
 # 
 # --------------------------------------------------------------
 
@@ -72,8 +73,13 @@ LOGO_PATH = "pi-geotechnik-1-RGB-192-30-65.png"
 
 # Example file URLs on GitHub
 EXAMPLE_FILES = {
-    "Dachstein Dolomite": "https://github.com/pi-geotechnik/Chronos-BSD/raw/main/blocklist_obersee_dolomite_barriers_1988-2017_491_m3.txt",
-    "Patergassen Meta-Sandstone": "https://github.com/pi-geotechnik/Chronos-BSD/raw/main/blocklist_patergassen_metasandstone_RBSD_32_m3.txt"
+    "Limestone_632": "https://github.com/pi-geotechnik/Chronos-BSD/raw/main/blocklist_limestone_m3.txt",
+    "Dolomite_491": "https://github.com/pi-geotechnik/Chronos-BSD/raw/main/blocklist_obersee_barriers_1988-2017_491_m3.txt",
+    "Paragneiss_79": "https://github.com/pi-geotechnik/Chronos-BSD/raw/main/blocklist_langau_paragneis_m3.txt",
+    "Rauwacke_256": "https://github.com/pi-geotechnik/Chronos-BSD/raw/main/blocklist_mils_rauwacke_m3.txt",
+    "Orthogneiss_200": "https://github.com/pi-geotechnik/Chronos-BSD/raw/main/blocklist_rossatz_orthogneis_m3.txt",
+    "Slate_326": "https://github.com/pi-geotechnik/Chronos-BSD/raw/main/blocklist_vals_schiefer_m3.txt",
+    "Meta-Sandstone_32": "https://github.com/pi-geotechnik/Chronos-BSD/raw/main/blocklist_patergassen_metasandstone_m3.txt"
 }
 
 # matplotlib is not thread-safe; Streamlit runs overlapping script reruns in separate threads.

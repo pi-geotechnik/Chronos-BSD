@@ -11,6 +11,11 @@ import numpy as np
 from scipy import stats
 
 # Candidate models (order = fitting/plotting order used by the app)
+
+# A loc within 1% of the smallest block axis is treated as a boundary fit (rule ii): the
+# three-parameter likelihood is unbounded as loc -> min(a), which yields degenerate tails.
+BOUNDARY_TOL = 0.99
+
 MODELS = {
     'genexpon': stats.genexpon,
     'lognorm': stats.lognorm,
@@ -61,7 +66,7 @@ def fit_all(m_axes):
 
     Returns {name: {'params': tuple | None, 'loc_fixed': bool, 'loc_rule': str, 'error': str | None}}.
     loc_rule is 'free' (unconstrained MLE), 'zero' (loc fixed a priori at the physical origin) or
-    'boundary' (loc set to 0.95 * min(a)). Only 'zero' sets loc_fixed = True: a loc derived from the
+    'boundary' (loc >= 0.99 * min(a), refitted with loc = 0.95 * min(a)). Only 'zero' sets loc_fixed = True: a loc derived from the
     sample minimum is data-dependent and therefore counted as an estimated parameter in AIC/BIC.
     A failed fit is reported via 'error' and does not affect the other models.
     """
@@ -76,7 +81,7 @@ def fit_all(m_axes):
             if loc < 0:
                 params = dist.fit(data, floc=0)
                 loc_rule = 'zero'
-            elif name in ('weibull_min', 'lognorm') and loc >= a_min:
+            elif name in ('weibull_min', 'lognorm') and loc >= BOUNDARY_TOL * a_min:
                 params = dist.fit(data, floc=a_min * 0.95)
                 loc_rule = 'boundary'
             fits[name] = {'params': tuple(float(p) for p in params), 'loc_fixed': loc_rule == 'zero',
