@@ -60,7 +60,7 @@ def fit(a, name):
     fixed = False   # True only if loc is fixed a priori at the physical origin (loc = 0)
     if p[-2] < 0:
         p, fixed = d.fit(a, floc=0), True
-    elif name in ("weibull_min", "lognorm") and p[-2] >= a.min():
+    elif name in ("weibull_min", "lognorm") and p[-2] >= 0.99 * a.min():
         # data-dependent bound 0.95*min(a): loc is still determined from the sample -> counted
         p = d.fit(a, floc=a.min() * 0.95)
     k = N_SHAPE[name] + 1 + (0 if fixed else 1)
