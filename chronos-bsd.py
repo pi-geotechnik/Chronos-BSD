@@ -270,23 +270,20 @@ def clear_generated_blocks():
         st.session_state.output_unit_for_download = None
 
 # --- Streamlit App Layout ---
-# zt illeditsch logo (SVG from assets/)
-_logo_file = os.path.join(os.path.dirname(os.path.abspath(__file__)), "assets", "zt-illeditsch-logo-kompakt.svg")
-try:
-    with open(_logo_file, "rb") as image_file:
-        encoded_string = base64.b64encode(image_file.read()).decode()
-    st.markdown(
-        f"""
-        <a href="https://zt-illeditsch.at/" target="_blank">
-            <img src="data:image/svg+xml;base64,{encoded_string}" width="260" style="margin-bottom: 15px;">
-        </a>
-        """,
-        unsafe_allow_html=True
-    )
-except FileNotFoundError:
-    st.warning(f"Logo file not found: {_logo_file}")
+FIRM_NAME = "zt illeditsch"
+FIRM_URL = "https://zt-illeditsch.at"
 
-st.title("Chronos-BSD")
+
+def _svg_data_uri(filename):
+    """SVG file from assets/ as data URI (None if missing)."""
+    try:
+        with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "assets", filename), "rb") as fh:
+            return "data:image/svg+xml;base64," + base64.b64encode(fh.read()).decode()
+    except FileNotFoundError:
+        return None
+
+
+st.title("Chronos-BSD: return period calibration of rockfall block size distributions")
 st.markdown("*An open-source tool for return period calibration of rockfall block size distributions and synthetic blocklist generation for trajectory simulation*")
 with st.expander("ℹ️ About This Project"):
     st.markdown(f"""
@@ -310,6 +307,17 @@ with st.expander("ℹ️ About This Project"):
     
 # --- Sidebar for user input ---
 with st.sidebar:
+    st.title("Chronos-BSD")
+    st.caption(f"Version {__version__}")
+    firm_logo = _svg_data_uri("zt-illeditsch-logo-kompakt.svg")
+    if firm_logo:
+        st.markdown(
+            f'<div style="margin:-0.4rem 0 0.8rem 0;font-size:0.85rem;color:#6b7280">by '
+            f'<a href="{FIRM_URL}" target="_blank"><img src="{firm_logo}" alt="{FIRM_NAME}" width="150" '
+            f'style="vertical-align:middle"></a></div>',
+            unsafe_allow_html=True)
+    else:
+        st.markdown(f"by [{FIRM_NAME}]({FIRM_URL})")
     st.header("Input")
     st.divider()
     # Initialise the uploader_key
