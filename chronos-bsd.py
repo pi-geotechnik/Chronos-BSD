@@ -31,6 +31,7 @@ import numpy as np
 import pandas as pd
 import requests
 import base64
+import os
 import io
 import threading
 from scipy import stats
@@ -269,22 +270,21 @@ def clear_generated_blocks():
         st.session_state.output_unit_for_download = None
 
 # --- Streamlit App Layout ---
+# zt illeditsch logo (SVG from assets/)
+_logo_file = os.path.join(os.path.dirname(os.path.abspath(__file__)), "assets", "zt-illeditsch-logo-kompakt.svg")
 try:
-    # Read an image and convert it to Base64
-    with open(LOGO_PATH, "rb") as image_file:
+    with open(_logo_file, "rb") as image_file:
         encoded_string = base64.b64encode(image_file.read()).decode()
-
-    # Create HTML with a link and an embedded image
     st.markdown(
         f"""
-        <a href="https://pi-geo.at/" target="_blank">
-            <img src="data:image/png;base64,{encoded_string}" width="300" style="margin-bottom: 15px;">
+        <a href="https://zt-illeditsch.at/" target="_blank">
+            <img src="data:image/svg+xml;base64,{encoded_string}" width="260" style="margin-bottom: 15px;">
         </a>
         """,
         unsafe_allow_html=True
     )
 except FileNotFoundError:
-    st.warning(f"Logo file not found: {LOGO_PATH}")
+    st.warning(f"Logo file not found: {_logo_file}")
 
 st.title("Chronos-BSD")
 st.markdown("*An open-source tool for return period calibration of rockfall block size distributions and synthetic blocklist generation for trajectory simulation*")
