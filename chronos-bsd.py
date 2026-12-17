@@ -284,7 +284,6 @@ def _svg_data_uri(filename):
 
 
 st.title("Chronos-BSD: return period calibration of rockfall block size distributions")
-st.markdown("*An open-source tool for return period calibration of rockfall block size distributions and synthetic blocklist generation for trajectory simulation*")
 with st.expander("ℹ️ About This Project"):
     st.markdown(f"""
     Version {__version__}, November 2026
@@ -307,7 +306,14 @@ with st.expander("ℹ️ About This Project"):
     
 # --- Sidebar for user input ---
 with st.sidebar:
-    st.title("Chronos-BSD")
+    chronos_logo = _svg_data_uri("chronos-bsd-logo.svg")
+    if chronos_logo:
+        st.markdown(
+            f'<div style="margin:0.2rem 0 0.4rem 0"><img src="{chronos_logo}" alt="Chronos-BSD" width="230" '
+            f'style="vertical-align:middle"></div>',
+            unsafe_allow_html=True)
+    else:
+        st.title("Chronos-BSD")
     st.caption(f"Version {__version__}")
     firm_logo = _svg_data_uri("zt-illeditsch-logo-kompakt.svg")
     if firm_logo:
