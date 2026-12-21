@@ -35,7 +35,7 @@ Tested with Python 3.13 and Streamlit 1.67.
 | File | Site / lithology | n | Use in paper | Source |
 |---|---|---|---|---|
 | `blocklist_patergassen_metasandstone_RBSD_32_m3.txt` | Patergassen, meta-sandstone (talus) | 32 | Case study 1 | WLV (J. T. Sausgruber) |
-| `blocklist_obersee_dolomite_barriers_1988-2017_491_m3.txt` | Obersee, dolomitized Dachstein limestone (barriers, 279 m, 1988–2017) | 491 | Case study 2 | ÖBB-Infrastruktur AG (H.-J. Laimer) |
+| `blocklist_obersee_dolomite_barriers_1988-2017_491_m3.txt` | Obersee, dolomitized Dachstein limestone (barriers, 279 m, 1988–2017) | 491 | Case study 2 | ÖBB-Infrastruktur AG (H. J. Laimer) |
 | further `blocklist_*.txt` | auxiliary samples | | fitting demo only | [source to be added] |
 
 ## Licence

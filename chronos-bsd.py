@@ -314,16 +314,11 @@ with st.sidebar:
             unsafe_allow_html=True)
     else:
         st.title("Chronos-BSD")
-    st.caption(f"Version {__version__}")
-    firm_logo = _svg_data_uri("zt-illeditsch-logo-kompakt.svg")
-    if firm_logo:
-        st.markdown(
-            f'<div style="margin:-0.4rem 0 0.8rem 0;font-size:0.85rem;color:#6b7280">by '
-            f'<a href="{FIRM_URL}" target="_blank"><img src="{firm_logo}" alt="{FIRM_NAME}" width="150" '
-            f'style="vertical-align:middle"></a></div>',
-            unsafe_allow_html=True)
-    else:
-        st.markdown(f"by [{FIRM_NAME}]({FIRM_URL})")
+    # zt illeditsch logo omitted for now (FIRM_NAME/FIRM_URL kept for later)
+    st.markdown(
+        f'<div style="width:230px;text-align:center;margin:-0.3rem 0 0.8rem 0;'
+        f'font-size:0.875rem;color:rgba(49,51,63,0.6)">Version {__version__}</div>',
+        unsafe_allow_html=True)
     st.header("Input")
     st.divider()
     # Initialise the uploader_key

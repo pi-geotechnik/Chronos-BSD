@@ -10,7 +10,7 @@ https://creativecommons.org/licenses/by/4.0/. The software code is licensed unde
   Data: Austrian Torrent and Avalanche Control (WLV), provided by J. T. Sausgruber (2026).
 
 * **Obersee (dolomitized Dachstein limestone), `blocklist_obersee_barriers_1988-2017_491_m3.txt`**
-  Data: ÖBB-Infrastruktur AG, provided by H.-J. Laimer (2026). Blocks retained by rockfall barriers along a
+  Data: ÖBB-Infrastruktur AG, provided by H. J. Laimer (2026). Blocks retained by rockfall barriers along a
   279-m section of the Salzkammergut railway between 1988 and 2017.
   Please cite: Laimer, H. J. (2019). Determination of rockfall design blocks in Upper Triassic limestones and
   dolomites (Dachstein Formation, Northern Calcareous Alps). Bulletin of Engineering Geology and the
