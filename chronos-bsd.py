@@ -20,10 +20,12 @@
 # Version 3.0 Nov 2026: faster reruns (Step 3/4 as fragments, cached figures), loc = 0.95*min(a)
 #                       counted as estimated parameter (boundary rule with 1% tolerance),
 #                       F-M plot for both options with all models, adding Obersee sample
+# Version 3.0.1 Dec 2026: field anchors of the case studies preset in Step 3 (Patergassen scenario A;
+#                       scenario B and sources in an info box); zt illeditsch logo hidden, version centered
 # 
 # --------------------------------------------------------------
 
-__version__ = "3.0"
+__version__ = "3.0.1"
 
 import streamlit as st
 import matplotlib.pyplot as plt
@@ -77,6 +79,21 @@ EXAMPLE_FILES = {
     "Dolomite_491": "https://github.com/pi-geotechnik/Chronos-BSD/raw/main/blocklist_obersee_dolomite_barriers_1988-2017_491_m3.txt",
     "Meta-Sandstone_32": "https://github.com/pi-geotechnik/Chronos-BSD/raw/main/blocklist_patergassen_metasandstone_RBSD_32_m3.txt"
 }
+
+# Field anchors of the case studies (preset in Step 3 when a sample file is loaded)
+EXAMPLE_ANCHORS = {
+    "Dolomite_491": dict(
+        v=1.0, t=25.0, k=2,
+        note="Field anchor (Obersee, ÖBB rail record, Laimer 2019): block volume 1.0 m³, "
+             "return period 25 years, k = 2 (preset)."),
+    "Meta-Sandstone_32": dict(
+        v=0.38, t=29.0, k=1,
+        note="Field anchors (Patergassen, WLV barrier observations 1995–2024): "
+             "scenario A: largest observed block 0.38 m³ in 29 years, k = 1 (preset); "
+             "scenario B: 0.11 m³ with a return period of 10 years, k = 3 "
+             "(3 blocks > 0.1 m³ in 29 years)."),
+}
+ANCHOR_DEFAULTS = dict(v=0.5, t=30.0, k=1)
 
 # matplotlib is not thread-safe; Streamlit runs overlapping script reruns in separate threads.
 # Serialize all figure creation/rendering with one process-wide lock (st.cache_resource keeps
@@ -238,7 +255,7 @@ def clear_all_data():
     """Clears all data-related session state variables."""
     keys_to_clear = [
         'm_axes', 'volumes_m3', 'uploaded_file_content', 'uploaded_filename',
-        'block_count', 'file_source', 'success_message', 'last_error_message', 'data_notice',
+        'block_count', 'file_source', 'sample_name', 'anchor_v_input', 'anchor_t_input', 'anchor_k_input', 'success_message', 'last_error_message', 'data_notice',
         'a1', 'b1', 'c1', 'loc1', 'scale1', 'c2', 'loc2', 'scale2',
         's4', 'loc4', 'scale4',
         'annual_results',
@@ -286,7 +303,7 @@ def _svg_data_uri(filename):
 st.title("Chronos-BSD: return period calibration of rockfall block size distributions")
 with st.expander("ℹ️ About This Project"):
     st.markdown(f"""
-    Version {__version__}, November 2026
+    Version {__version__}, December 2026
     * This method was originally developed during the [doctoral thesis](https://repositum.tuwien.at/handle/20.500.12708/189867) of Mariella ILLEDITSCH at TU Wien (2023). 
     * Corresponding references: [Illeditsch & Preh (2020)](https://onlinelibrary.wiley.com/doi/abs/10.1002/geot.202000021), [Illeditsch & Preh (2024)](https://link.springer.com/article/10.1007/s11069-024-06432-4).
     ### 🧗‍♀️ Problem statement
@@ -343,7 +360,7 @@ with st.sidebar:
                         st.session_state.update({
                             'uploaded_file_content': example_file_content, 'uploaded_filename': f"sample_{name}.txt",
                             'm_axes': m_axes, 'volumes_m3': volumes_m3, 'block_count': block_count,
-                            'file_source': 'sample', 'unit': "Volume in m³",
+                            'file_source': 'sample', 'unit': "Volume in m³", 'sample_name': name,
                             'success_message': f"The sample file '{name}' was loaded successfully."
                         })
                     else:
@@ -696,15 +713,22 @@ else:
 
         if calibration_method.startswith("Option 1"):
             st.info("Enter the size and return period of an estimated event (e.g., the largest observed block in a given timeframe). The app will calculate the total event frequency (λ₀) and the block sizes for several return periods.")
+            _anchor = EXAMPLE_ANCHORS.get(st.session_state.get("sample_name")) if st.session_state.get("file_source") == "sample" else None
+            if _anchor:
+                st.info("📍 " + _anchor["note"])
+            _preset = _anchor or ANCHOR_DEFAULTS
+            st.session_state.setdefault("anchor_v_input", float(_preset["v"]))
+            st.session_state.setdefault("anchor_t_input", float(_preset["t"]))
+            st.session_state.setdefault("anchor_k_input", int(_preset["k"]))
             col_anchor1, col_anchor2 = st.columns(2)
             anchor_block_volume = col_anchor1.number_input(
                 "Block volume of the anchor event [m³]",
-                min_value=0.001, value=0.5, step=0.1, format="%.3f",
+                min_value=0.001, step=0.1, format="%.3f", key="anchor_v_input",
                 on_change=clear_annual_results_table
             )
             anchor_return_period = col_anchor2.number_input(
                 "Return period of the anchor event [years]",
-                min_value=0.1, value=30.0, step=1.0, format="%.1f",
+                min_value=0.1, step=1.0, format="%.1f", key="anchor_t_input",
                 on_change=clear_annual_results_table
             )
             anchor_block_axis = anchor_block_volume ** (1/3)
@@ -732,7 +756,7 @@ else:
                     st.markdown("**Anchor observations**")
                     k_observed = st.number_input(
                         "Number of observed events (k):",
-                        min_value=1, value=1, step=1,
+                        min_value=1, step=1, key="anchor_k_input",
                         help="How many blocks of at least this size (or larger) were observed in the timeframe?",
                         on_change=clear_annual_results_table
                     )
